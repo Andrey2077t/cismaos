@@ -130,6 +130,26 @@ else
     echo "  (sem g++/Qt6Widgets/Qt6Network: pulando)"
 fi
 
+echo "== Cisma Disk (Qt6)"
+if [ "$HAVE_QT" = 1 ]; then
+    g++ -std=c++17 -O2 -fPIC -pthread -Wall -Wextra -Werror ui/cisma_disk.cpp -o "$WORK/cisma-disk" \
+        $(pkg-config --cflags --libs Qt6Widgets) && ok "cisma_disk.cpp compila sem avisos" || bad "cisma_disk.cpp nao compila"
+    [ "$("$WORK/cisma-disk" --version)" = "Cisma Disk $(grep -o 'kVersion = "[^"]*"' ui/cisma_disk.cpp | cut -d'"' -f2)" ] \
+        && ok "--version" || bad "--version do cisma-disk"
+    "$WORK/cisma-disk" --selftest >"$WORK/disk-self.log" 2>&1 && grep -q '^OK: varredura' "$WORK/disk-self.log" \
+        && ok "autoteste: formatacao e varredura" || { cat "$WORK/disk-self.log" >&2; bad "autoteste do cisma-disk"; }
+    # janela sem tela, com o backend do repositorio e uma HOME vazia (se o Qt desta maquina nao tiver o plugin offscreen, so avisa)
+    mkdir -p "$WORK/dh"
+    if QT_QPA_PLATFORM=offscreen HOME="$WORK/dh" XDG_CONFIG_HOME="$WORK/dh" CISMA_LIB_DIR=pkg/cisma-os-base/root/usr/lib/cisma-os \
+        timeout 60 "$WORK/cisma-disk" --dry-run --grab "$WORK/disk.png" >/dev/null 2>&1; then
+        [ -s "$WORK/disk.png" ] && ok "desenho da janela" || bad "cisma-disk sem imagem"
+    else
+        echo "  (plugin offscreen do Qt indisponivel: pulando o desenho da janela)"
+    fi
+else
+    echo "  (sem g++/Qt6Widgets: pulando)"
+fi
+
 echo "== testes unitarios"
 python3 -I -B -m unittest discover -s tests >/dev/null 2>"$WORK/ut.log" && ok "unittest" || { cat "$WORK/ut.log" >&2; bad "unittest"; }
 
@@ -149,10 +169,13 @@ if command -v dpkg-deb >/dev/null 2>&1; then
         grep -Eq "^-rwxr-xr-x .* \./usr/bin/cisma-osd\$" <<<"$listing" && ok "755 usr/bin/cisma-osd" || bad "cisma-osd ausente/sem permissao"
         grep -Eq "^-rw-r--r-- .* \./usr/share/applications/cisma-osd.desktop\$" <<<"$listing" && ok "644 cisma-osd.desktop" || bad "atalho do Cisma OSD"
         grep -Eq "^-rw-r--r-- .* \./usr/share/applications/cisma-code.desktop\$" <<<"$listing" && ok "644 cisma-code.desktop" || bad "atalho do Cisma Code"
+        grep -Eq "^-rwxr-xr-x .* \./usr/bin/cisma-disk\$" <<<"$listing" && ok "755 usr/bin/cisma-disk" || bad "cisma-disk ausente/sem permissao"
+        grep -Eq "^-rw-r--r-- .* \./usr/share/applications/cisma-disk.desktop\$" <<<"$listing" && ok "644 cisma-disk.desktop" || bad "atalho do Cisma Disk"
     else
         grep -q 'cisma-uninstall.desktop' <<<"$listing" && bad "atalho do Desinstalar sem o programa" || ok "sem atalho orfao do Desinstalar"
         grep -q 'cisma-code.desktop' <<<"$listing" && bad "atalho do Cisma Code sem o programa" || ok "sem atalho orfao do Cisma Code"
         grep -q 'cisma-osd.desktop' <<<"$listing" && bad "atalho do Cisma OSD sem o programa" || ok "sem atalho orfao do Cisma OSD"
+        grep -q 'cisma-disk.desktop' <<<"$listing" && bad "atalho do Cisma Disk sem o programa" || ok "sem atalho orfao do Cisma Disk"
     fi
     for d in engrampa zip unzip; do
         grep -Eq "(^|[ ,])$d([ ,]|\$)" <(dpkg-deb -f "$DEB" Depends) && ok "Depends tem $d" || bad "Depends sem $d (compactar/extrair)"
@@ -161,7 +184,7 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     for f in usr/bin/cisma-start usr/bin/cisma-share usr/bin/cisma-session-profiles usr/bin/cisma-audio-heal usr/bin/cisma-mouse usr/bin/cisma-music usr/bin/cisma-ai usr/bin/cisma-volume usr/bin/cisma-tabs usr/bin/cisma-drivers usr/bin/cisma-bluetooth usr/bin/cisma-games usr/bin/cisma-exe usr/bin/cisma-dock usr/lib/cisma-os/apt-helper usr/lib/cisma-os/drivers-helper usr/lib/cisma-os/bluetooth-helper usr/lib/cisma-os/session-setup; do
         grep -Eq "^-rwxr-xr-x .* \./$f\$" <<<"$listing" && ok "755 $f" || bad "$f sem permissao de execucao"
     done
-    for f in usr/lib/cisma-os/cisma_search.py usr/lib/cisma-os/cisma_x.py usr/lib/cisma-os/cisma_drivers.py usr/lib/cisma-os/cisma_games.py usr/lib/cisma-os/cisma_exe.py usr/share/applications/cisma-exe.desktop usr/share/applications/cisma-dock.desktop usr/share/applications/cisma-mouse.desktop usr/share/applications/cisma-exe-shortcut.desktop etc/xdg/mimeapps.list usr/lib/cisma-os/cisma_uninstall.py usr/lib/sysctl.d/80-cisma-games.conf usr/lib/modprobe.d/cisma-bluetooth.conf usr/lib/udev/rules.d/80-cisma-bluetooth.rules etc/pulse/default.pa.d/50-cisma-hotplug.pa usr/share/applications/cisma-audio-refresh.desktop usr/share/applications/cisma-share.desktop usr/share/applications/cisma-session-profiles.desktop usr/share/applications/cisma-bluetooth.desktop usr/share/applications/cisma-music.desktop usr/share/applications/cisma-tabs-group.desktop etc/xdg/autostart/cisma-tabs.desktop etc/xdg/autostart/cisma-audio-heal.desktop etc/xdg/autostart/cisma-mouse.desktop usr/share/icons/Cisma/scalable/apps/cisma-music.svg usr/share/icons/Cisma/scalable/apps/cisma-code.svg usr/share/icons/Cisma/scalable/apps/cisma-share.svg usr/share/icons/Cisma/scalable/apps/cisma-session-profiles.svg usr/share/backgrounds/cisma/cisma-os-focus.png etc/skel/.conkyrc; do
+    for f in usr/lib/cisma-os/cisma_search.py usr/lib/cisma-os/cisma_x.py usr/lib/cisma-os/cisma_drivers.py usr/lib/cisma-os/cisma_games.py usr/lib/cisma-os/cisma_exe.py usr/share/applications/cisma-exe.desktop usr/share/applications/cisma-dock.desktop usr/share/applications/cisma-mouse.desktop usr/share/applications/cisma-exe-shortcut.desktop etc/xdg/mimeapps.list usr/lib/cisma-os/cisma_uninstall.py usr/lib/sysctl.d/80-cisma-games.conf usr/lib/modprobe.d/cisma-bluetooth.conf usr/lib/udev/rules.d/80-cisma-bluetooth.rules etc/pulse/default.pa.d/50-cisma-hotplug.pa usr/share/applications/cisma-audio-refresh.desktop usr/share/applications/cisma-share.desktop usr/share/applications/cisma-session-profiles.desktop usr/share/applications/cisma-bluetooth.desktop usr/share/applications/cisma-music.desktop usr/share/applications/cisma-tabs-group.desktop etc/xdg/autostart/cisma-tabs.desktop etc/xdg/autostart/cisma-audio-heal.desktop etc/xdg/autostart/cisma-mouse.desktop usr/share/icons/Cisma/scalable/apps/cisma-music.svg usr/share/icons/Cisma/scalable/apps/cisma-code.svg usr/share/icons/Cisma/scalable/apps/cisma-disk.svg usr/share/icons/Cisma/scalable/apps/cisma-share.svg usr/share/icons/Cisma/scalable/apps/cisma-session-profiles.svg usr/share/backgrounds/cisma/cisma-os-focus.png etc/skel/.conkyrc; do
         grep -Eq "^-rw-r--r-- .* \./$f\$" <<<"$listing" && ok "644 $f" || bad "$f com permissao errada"
     done
 else

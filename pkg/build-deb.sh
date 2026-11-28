@@ -76,6 +76,12 @@ if command -v g++ >/dev/null 2>&1 && pkg-config --exists Qt6Widgets Qt6Svg Qt6Ne
     g++ -std=c++17 -O2 -fPIC -Wall -Wextra ui/cisma_pulse.cpp -o "$STAGE/usr/bin/cisma-pulse" \
         $(pkg-config --cflags --libs Qt6Widgets x11)
     strip "$STAGE/usr/bin/cisma-pulse" 2>/dev/null || true
+    # Cisma Disk (analisador de espaco em disco; Qt6 Widgets; a varredura roda em thread propria)
+    echo "==> Compilando cisma-disk (Qt6)"
+    # shellcheck disable=SC2046
+    g++ -std=c++17 -O2 -fPIC -pthread -Wall -Wextra ui/cisma_disk.cpp -o "$STAGE/usr/bin/cisma-disk" \
+        $(pkg-config --cflags --libs Qt6Widgets)
+    strip "$STAGE/usr/bin/cisma-disk" 2>/dev/null || true
     ARCH="$(dpkg --print-architecture)"
     # t64: no Debian 13 algumas bibliotecas Qt6 ganharam esse sufixo; a alternativa deixa o apt escolher a que existir
     QTDEPS=", libqt6widgets6t64 | libqt6widgets6, libqt6svg6t64 | libqt6svg6, libqt6network6t64 | libqt6network6, qt6-qpa-plugins, libxcb-cursor0"
@@ -83,7 +89,7 @@ elif [ "${CISMA_SKIP_QT:-0}" = 1 ]; then
     echo "AVISO: sem Qt6 (qt6-base-dev qt6-svg-dev): pacote sem as janelas Qt (desinstalador, editor e barras). So para testes." >&2
     rm -f "$STAGE/usr/share/applications/cisma-uninstall.desktop" "$STAGE/usr/share/applications/cisma-code.desktop" \
           "$STAGE/usr/share/applications/cisma-taskbar.desktop" \
-          "$STAGE/usr/share/applications/cisma-osd.desktop"
+          "$STAGE/usr/share/applications/cisma-osd.desktop" "$STAGE/usr/share/applications/cisma-disk.desktop"
 else
     echo "ERRO: faltam g++ e Qt6 para compilar o cisma-uninstall. Instale: qt6-base-dev qt6-svg-dev pkg-config" >&2
     exit 1

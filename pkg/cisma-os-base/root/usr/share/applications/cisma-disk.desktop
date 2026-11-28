@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Cisma Disk
+GenericName=Analisador de espaço em disco
+Comment=Menos peso. Mais controle.
+Exec=cisma-disk
+Icon=cisma-disk
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=cisma-disk
+StartupNotify=true
+Keywords=disco;espaço;espaco;armazenamento;limpar;limpeza;arquivos;pesados;lixeira;cache;temporários;disk;cisma;

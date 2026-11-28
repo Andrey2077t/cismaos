@@ -20,6 +20,7 @@ for f in /usr/share/mate-panel/layouts/cisma.layout /usr/share/mate-panel/layout
          /usr/share/applications/cisma-taskbar.desktop \
          /usr/bin/cisma-music /usr/share/applications/cisma-music.desktop /usr/share/icons/Cisma/scalable/apps/cisma-music.svg \
          /usr/bin/cisma-code /usr/share/applications/cisma-code.desktop /usr/share/icons/Cisma/scalable/apps/cisma-code.svg \
+         /usr/bin/cisma-disk /usr/share/applications/cisma-disk.desktop /usr/share/icons/Cisma/scalable/apps/cisma-disk.svg \
          /usr/bin/cisma-share /usr/share/applications/cisma-share.desktop /usr/share/icons/Cisma/scalable/apps/cisma-share.svg \
          /usr/bin/cisma-session-profiles /usr/share/applications/cisma-session-profiles.desktop /usr/share/icons/Cisma/scalable/apps/cisma-session-profiles.svg \
          /usr/share/backgrounds/cisma/cisma-os-focus.png; do

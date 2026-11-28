@@ -62,6 +62,18 @@ Por baixo é o MATE: a lista de janelas do painel, estilizada para parecer abas.
 
 > Janelas em abas existem em outros projetos, por exemplo no IceWM 3.0, mas como recurso opcional do gerenciador de janelas. Até onde pesquisamos, não encontramos outra distro que use isso como identidade visual padrão do sistema.
 
+## Cisma Disk: espaço em disco
+
+O **Cisma Disk** (`cisma-disk`, no Menu Iniciar) mostra o que está pesando no computador e ajuda a liberar espaço. O código é `ui/cisma_disk.cpp` (Qt6).
+
+- **Visão Geral:** uso do disco principal, divisão por categoria (Arquivos Pessoais, Jogos e Aplicativos, Arquivos do Sistema, Downloads, Outros), os programas que mais pesam e os maiores arquivos encontrados.
+- **Arquivos Pesados:** lista dos maiores arquivos. Clique numa linha para *Mostrar na pasta*, *Abrir*, *Copiar caminho* ou *Mover para a lixeira* (sempre com confirmação; nada é apagado de vez).
+- **Desinstalar Programas:** os mesmos programas do *Desinstalar Programas* do sistema, ordenados por tamanho. A remoção usa o mesmo `apt-helper` e as mesmas proteções (recusa o que quebraria o Cisma OS) e mostra o que sai junto antes de confirmar.
+- **Limpar Arquivos Temporários:** só mexe na sua conta (miniaturas, cache de aplicativos e lixeira), mostra quanto vai liberar e pede confirmação. Não precisa de senha.
+- **Configurações:** tamanho mínimo para um arquivo contar como grande (50 MB a 1 GB) e onde procurar (só a pasta pessoal ou também `/var`, `/opt`, `/usr`...). A escolha fica em `~/.config/cisma-os/disk.conf`.
+
+A análise só lê o disco, roda em segundo plano, não segue links simbolicos e não sai do disco (pontos de rede ficam de fora). Arquivos de jogos (Steam, Wine, Lutris) não entram na lista de arquivos grandes: desinstale-os pelo launcher. `F5` reanalisa, `Esc` fecha. `cisma-disk --dry-run` simula tudo sem remover nada.
+
 ## Drivers e hardware
 
 O Cisma OS já vem com firmware (`firmware-linux`, `firmware-misc-nonfree`, SOF), microcódigo Intel/AMD,
