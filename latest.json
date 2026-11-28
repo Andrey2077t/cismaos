@@ -1,6 +1,6 @@
 {
-  "version": "1.1",
-  "previous": "1.0.9",
-  "notes": "Adicionado Cisma OSD para conferir em tempo real os FPS e os demais do seu PC",
-  "date": "2026-11-24T09:53:54Z"
+  "version": "1.1.1",
+  "previous": "1.1",
+  "notes": "Adiciona o Cisma Disk (analisador de espaço em disco)",
+  "date": "2026-11-28T23:47:04Z"
 }
