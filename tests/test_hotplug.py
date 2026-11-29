@@ -83,3 +83,125 @@ class AudioHealTest(unittest.TestCase):
 
     def test_json_estranho_nao_quebra(self):
         self.assertEqual(self.m.plan([{"name": "alsa_card.x", "active_profile": "output:a", "profiles": []}, {}], set()), [])
+
+
+class AudioForceAnalogTest(unittest.TestCase):
+    """Modo 'forcar analogico': placa em 'off' por falta de deteccao do conector (caso do Realtek ALC662)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.machinery
+        import importlib.util
+        path = os.path.join(PKG, "root", "usr", "bin", "cisma-audio-heal")
+        loader = importlib.machinery.SourceFileLoader("cisma_audio_heal_force_test", path)
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        cls.m = importlib.util.module_from_spec(spec)
+        loader.exec_module(cls.m)
+
+    @staticmethod
+    def pch_off():
+        # exatamente o que o pactl mostrou: todos os perfis analogicos "indisponiveis", ativo = off
+        return {"name": "alsa_card.pci-0000_00_1b.0", "active_profile": "off", "profiles": {
+            "input:analog-stereo": {"sinks": 0, "sources": 1, "priority": 65, "available": False},
+            "output:analog-stereo": {"sinks": 1, "sources": 0, "priority": 6500, "available": False},
+            "output:analog-stereo+input:analog-stereo": {"sinks": 1, "sources": 1, "priority": 6565, "available": False},
+            "off": {"sinks": 0, "sources": 0, "priority": 0, "available": True}}}
+
+    @staticmethod
+    def hdmi_off():
+        return {"name": "alsa_card.pci-0000_01_00.1", "active_profile": "off", "profiles": {
+            "output:hdmi-stereo": {"sinks": 1, "sources": 0, "priority": 5, "available": False},
+            "off": {"sinks": 0, "sources": 0, "priority": 0, "available": True}}}
+
+    def test_off_analogico_vai_para_duplex_mesmo_indisponivel(self):
+        self.assertEqual(self.m.plan_force([self.hdmi_off(), self.pch_off()]),
+                         [("alsa_card.pci-0000_00_1b.0", "output:analog-stereo+input:analog-stereo")])
+
+    def test_hdmi_em_off_nunca_e_forcado(self):
+        self.assertEqual(self.m.plan_force([self.hdmi_off()]), [])
+
+    def test_placa_com_perfil_ativo_nao_muda_no_modo_automatico(self):
+        c = self.pch_off()
+        c["active_profile"] = "output:analog-stereo"
+        self.assertEqual(self.m.plan_force([c]), [])
+        # ...mas o comando manual (always) so roteia o som, sem trocar o perfil
+        self.assertEqual(self.m.plan_force([c], always=True), [("alsa_card.pci-0000_00_1b.0", None)])
+
+    def test_liga_desliga_e_estado_no_home(self):
+        import tempfile
+        old = os.environ.get("HOME")
+        with tempfile.TemporaryDirectory() as h:
+            os.environ["HOME"] = h
+            try:
+                self.assertIsNone(self.m.force_mode())
+                self.m.set_force("headphones")
+                self.assertEqual(self.m.force_mode(), "headphones")
+                self.m.set_force("lineout")
+                self.assertEqual(self.m.force_mode(), "lineout")
+                self.m.set_force(None)
+                self.assertIsNone(self.m.force_mode())
+            finally:
+                if old is None:
+                    os.environ.pop("HOME", None)
+                else:
+                    os.environ["HOME"] = old
+
+    def test_chamadas_ao_pactl(self):
+        """Simula o PulseAudio com o estado real: perfil off -> duplex, saida padrao analogica, apps movidos."""
+        import tempfile
+        from unittest import mock
+        calls = []
+
+        def fake(*a):
+            calls.append(a)
+            if a[:3] == ("list", "short", "sinks"):
+                return ("0\talsa_output.pci-0000_01_00.1.hdmi-stereo\tm\n"
+                        "2\talsa_output.pci-0000_00_1b.0.analog-stereo\tm\n")
+            if a[:3] == ("list", "short", "sink-inputs"):
+                return "41\t0\t1\tm\n"
+            if a[:3] == ("list", "short", "sources"):
+                return ("0\talsa_output.pci-0000_01_00.1.hdmi-stereo.monitor\tm\n"
+                        "1\talsa_input.pci-0000_00_1b.0.analog-stereo\tm\n")
+            if a[0] == "get-default-source":
+                return "alsa_output.pci-0000_01_00.1.hdmi-stereo.monitor\n"
+            return ""
+
+        old = os.environ.get("HOME")
+        with tempfile.TemporaryDirectory() as h:
+            os.environ["HOME"] = h
+            try:
+                self.m.set_force("lineout")
+                self.m._last_force = 0.0
+                with mock.patch.object(self.m, "pactl", fake), mock.patch.object(self.m.time, "sleep"):
+                    n = self.m.force_analog([self.hdmi_off(), self.pch_off()])
+            finally:
+                if old is None:
+                    os.environ.pop("HOME", None)
+                else:
+                    os.environ["HOME"] = old
+        self.assertEqual(n, 1)
+        self.assertIn(("set-card-profile", "alsa_card.pci-0000_00_1b.0", "output:analog-stereo+input:analog-stereo"), calls)
+        self.assertIn(("set-default-sink", "alsa_output.pci-0000_00_1b.0.analog-stereo"), calls)
+        self.assertIn(("set-sink-port", "alsa_output.pci-0000_00_1b.0.analog-stereo", "analog-output-lineout"), calls)
+        self.assertIn(("move-sink-input", "41", "alsa_output.pci-0000_00_1b.0.analog-stereo"), calls)
+        self.assertIn(("set-default-source", "alsa_input.pci-0000_00_1b.0.analog-stereo"), calls)
+        # nunca mexe no cartao HDMI
+        self.assertFalse([c for c in calls if c[:1] == ("set-card-profile",) and "01_00.1" in c[1]])
+
+    def test_desligado_nao_faz_nada(self):
+        import tempfile
+        old = os.environ.get("HOME")
+        with tempfile.TemporaryDirectory() as h:
+            os.environ["HOME"] = h
+            try:
+                self.assertEqual(self.m.force_analog([self.pch_off()]), 0)
+            finally:
+                if old is None:
+                    os.environ.pop("HOME", None)
+                else:
+                    os.environ["HOME"] = old
+
+    def test_modprobe_confere_conectores_por_polling(self):
+        s = read(PKG, "root", "usr", "lib", "modprobe.d", "cisma-hda-jack.conf")
+        self.assertRegex(s, r"(?m)^options snd_hda_intel .*jackpoll_ms=\d+")
+        self.assertIn("power_save=0", s)

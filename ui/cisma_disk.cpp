@@ -932,12 +932,13 @@ protected:
     QVector<Target> tempTargets() const
     {
         Target thumbs{"Miniaturas", {home + "/.cache/thumbnails"}, 0};
-        Target cache{"Cache de aplicativos", {}, 0};
-        const QStringList skip = {"thumbnails", "dconf", "ibus"};
-        for (const QFileInfo &fi : QDir(home + "/.cache").entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System | QDir::Hidden)) {
-            if (skip.contains(fi.fileName()) || fi.fileName().startsWith("cisma"))
-                continue;
-            cache.paths << fi.absoluteFilePath();
+        // So pastas de cache CONHECIDAS e seguras (lista fechada). Nunca varre ~/.cache inteiro: audio, Bluetooth,
+        // portais e outros servicos guardam estado la, e apagar isso pode fazer dispositivos sumirem.
+        Target cache{"Cache de navegadores e pip", {}, 0};
+        for (const char *d : {"mozilla", "chromium", "google-chrome", "BraveSoftware", "microsoft-edge", "pip"}) {
+            const QString p = home + "/.cache/" + d;
+            if (QFileInfo(p).isDir())
+                cache.paths << p;
         }
         Target trash{"Lixeira", {}, 0};
         for (const char *sub : {"/.local/share/Trash/files", "/.local/share/Trash/info"})
@@ -1001,7 +1002,7 @@ protected:
             return;
         }
         if (!ask("Limpar arquivos temporarios",
-                 QString("Posso liberar %1 (so arquivos do seu usuario):%2\n\nAplicativos abertos podem recriar parte do cache. Continuar?")
+                 QString("Posso liberar %1 (so arquivos do seu usuario):%2\n\nFeche os navegadores antes: o cache deles sera recriado depois. Continuar?")
                      .arg(fmtSize(total), lines),
                  "Limpar"))
             return;
@@ -1617,7 +1618,7 @@ protected:
         Txt(g, "O Cisma Disk s\u00f3 l\u00ea o disco. Apagar sempre pede confirma\u00e7\u00e3o: arquivos v\u00e3o para a lixeira e programas", 306, 660, 17.5, cMuted, 0);
         Txt(g, "saem pelo mesmo desinstalador protegido do sistema (que recusa o que quebraria o Cisma OS).", 306, 687, 17.5, cMuted, 0);
         Txt(g, "Arquivos de jogos (Steam, Wine, Lutris) ficam fora da lista de arquivos grandes: desinstale-os pelo launcher.", 306, 724, 17.5, cMuted, 0);
-        Txt(g, "A limpeza de tempor\u00e1rios mexe s\u00f3 no seu usu\u00e1rio: miniaturas, cache de aplicativos e lixeira.", 306, 761, 17.5, cMuted, 0);
+        Txt(g, "A limpeza de tempor\u00e1rios mexe s\u00f3 no seu usu\u00e1rio: miniaturas, cache de navegadores (e pip) e lixeira.", 306, 761, 17.5, cMuted, 0);
         Txt(g, "Atalho: F5 reanalisa \u2022 Esc fecha.", 306, 806, 17.5, cMuted, 0);
     }
 };

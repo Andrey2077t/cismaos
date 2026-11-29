@@ -59,11 +59,148 @@ def real_sources():
     return [n for n in names if not n.endswith(".monitor")]
 
 
+# ---------------------------------------------------------------------------
+# Modo "forcar analogico": placas cujo codec nao detecta o conector (Realtek ALC662, comum em desktop) ficam com
+# TODAS as portas "indisponiveis" e o PulseAudio as deixa em "off": o fone plugado nao aparece e o som cai no HDMI.
+# Com o modo ligado, a placa analogica em "off" ganha o perfil de saida e vira a saida padrao.
+# Arquivo ~/.config/cisma-os/audio-force-analog: "lineout" (traseira/verde) ou "headphones" (frente).
+# Desligado por padrao: quem so usa HDMI nao deve ter o som mandado para um conector vazio.
+# ---------------------------------------------------------------------------
+_last_force = 0.0
+
+
+def force_file():
+    return os.path.join(os.path.expanduser("~"), ".config", "cisma-os", "audio-force-analog")
+
+
+def force_mode():
+    """'lineout', 'headphones' ou None (desligado)."""
+    try:
+        with open(force_file(), encoding="utf-8") as fh:
+            v = fh.read().strip()
+    except OSError:
+        return None
+    return v if v in ("lineout", "headphones") else ("lineout" if v else None)
+
+
+def set_force(mode):
+    path = force_file()
+    if mode is None:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(mode + "\n")
+
+
+def plan_force(cards, always=False):
+    """[(placa, perfil)] das placas ANALOGICAS paradas em 'off' (ou, com always, todas as analogicas: perfil None
+    quando ja tem perfil de saida). Ignora a disponibilidade do perfil (a deteccao do conector e justamente o
+    que esta quebrado). HDMI nunca entra: so perfis com 'analog' no nome. Funcao pura (testavel)."""
+    todo = []
+    for c in cards:
+        name = c.get("name") or ""
+        active = c.get("active_profile") or ""
+        profiles = c.get("profiles")
+        if not name.startswith("alsa_card.") or not isinstance(profiles, dict):
+            continue
+        best = None
+        for pname, info in profiles.items():
+            if pname == "off" or "analog" not in pname or not isinstance(info, dict) or not info.get("sinks"):
+                continue
+            score = ("+input:" in pname, info.get("priority", 0))
+            if best is None or score > best[1]:
+                best = (pname, score)
+        if not best:
+            continue
+        if active == "off":
+            todo.append((name, best[0]))
+        elif always and "analog" in active:
+            todo.append((name, None))
+    # PCI primeiro, USB por ultimo: o que acabou de ser plugado (USB) fica como padrao
+    todo.sort(key=lambda t: ("usb" in t[0], t[0]))
+    return todo
+
+
+def _short(kind):
+    out = pactl("list", "short", kind) or ""
+    return [ln.split("\t") for ln in out.splitlines() if "\t" in ln]
+
+
+def route_to_analog(card, mode):
+    """Deixa a saida analogica da placa como padrao, desmuta e leva os programas abertos para ela."""
+    suffix = card[len("alsa_card."):]
+    sinks = [f[1] for f in _short("sinks") if f[1].startswith("alsa_output." + suffix + ".") and "analog" in f[1]]
+    if not sinks:
+        return False
+    sink = sinks[0]
+    pactl("set-default-sink", sink)
+    pactl("set-sink-mute", sink, "0")
+    pactl("set-sink-port", sink, "analog-output-" + mode)  # se a porta nao existir, o Pulse recusa e segue
+    for f in _short("sink-inputs"):
+        pactl("move-sink-input", f[0], sink)
+    mine = [f[1] for f in _short("sources") if f[1].startswith("alsa_input." + suffix + ".") and not f[1].endswith(".monitor")]
+    cur = (pactl("get-default-source") or "").strip()
+    if mine and (not cur or cur.endswith(".monitor")):
+        pactl("set-default-source", mine[0])
+    return True
+
+
+def force_analog(cards, dry=False, always=False):
+    global _last_force
+    mode = force_mode()
+    if not mode:
+        return 0
+    now = time.monotonic()
+    if not dry and not always and now - _last_force < 15.0:
+        return 0  # evita vai-e-volta se o PulseAudio devolver a placa para "off"
+    todo = plan_force(cards, always)
+    done = 0
+    for card, profile in todo:
+        print("cisma-audio-heal: forcar analogico %s -> %s (%s)" % (card, profile or "(mantem perfil)", mode))
+        if dry:
+            continue
+        if profile and pactl("set-card-profile", card, profile) is None:
+            continue
+        _last_force = time.monotonic()
+        time.sleep(1)
+        if route_to_analog(card, mode):
+            done += 1
+    return done
+
+
+def cmd_force(arg):
+    arg = (arg or "status").lower()
+    cur = force_mode()
+    if arg == "toggle":
+        arg = "off" if cur else "on"
+    if arg == "status":
+        print("Forcar saida analogica: " + ({"lineout": "LIGADO (traseira/verde)", "headphones": "LIGADO (frente)"}.get(cur, "desligado")))
+        return 0
+    if arg not in ("on", "on-front", "off"):
+        print("uso: cisma-audio-heal --force-analog on|on-front|off|toggle|status", file=sys.stderr)
+        return 2
+    set_force(None if arg == "off" else ("headphones" if arg == "on-front" else "lineout"))
+    if arg == "off":
+        print("Modo analogico forcado DESLIGADO. O PulseAudio volta a escolher sozinho (reinicie a sessao se precisar).")
+        return 0
+    print("Modo analogico forcado LIGADO (%s)." % ("frente" if arg == "on-front" else "traseira/verde"))
+    if wait_for_pulse(10):
+        force_analog(list_cards(), always=True)
+        print("Saida analogica definida como padrao. Se estiver na porta errada, rode: cisma-audio-heal --force-analog %s"
+              % ("on" if arg == "on-front" else "on-front"))
+    return 0
+
+
 def heal(dry=False):
     # O perfil ativo ja impede repeticao; nao grave estado permanente, pois a pessoa
     # pode trocar o perfil e precisar que a placa seja avaliada novamente.
     with HEAL_LOCK:
-        todo = plan(list_cards(), set())
+        cards = list_cards()
+        todo = plan(cards, set())
         for card, profile in todo:
             print("cisma-audio-heal: %s -> %s" % (card, profile))
             if dry:
@@ -77,7 +214,7 @@ def heal(dry=False):
             cur = (pactl("get-default-source") or "").strip()
             if mine and (not cur or cur.endswith(".monitor")):
                 pactl("set-default-source", mine[0])
-        return len(todo)
+        return len(todo) + force_analog(cards, dry)
 
 
 def refresh_devices():
@@ -168,6 +305,9 @@ def daemon():
 def main(argv):
     if "--daemon" in argv:
         return daemon()
+    if "--force-analog" in argv:
+        i = argv.index("--force-analog")
+        return cmd_force(argv[i + 1] if i + 1 < len(argv) else "status")
     if "--refresh" in argv:
         if not wait_for_pulse(10):
             print("cisma-audio-heal: PulseAudio nao esta rodando", file=sys.stderr)

@@ -37,6 +37,16 @@ configure)
     gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
     gtk-update-icon-cache -f -t /usr/share/icons/Cisma 2>/dev/null || true
 
+    # Som: opcoes do snd_hda_intel (deteccao de conector por polling). O modulo pode ser carregado pelo initramfs,
+    # entao reconstroi uma vez por instalacao para valer ja no proximo boot (best-effort; nunca falha a atualizacao).
+    if [ -f /usr/lib/modprobe.d/cisma-hda-jack.conf ] && [ ! -f /var/lib/cisma-os/hda-jack-applied ]; then
+        mkdir -p /var/lib/cisma-os 2>/dev/null || true
+        if command -v update-initramfs >/dev/null 2>&1; then
+            update-initramfs -u >/dev/null 2>&1 || echo "cisma-os-base: aviso: update-initramfs falhou; rode 'sudo update-initramfs -u'" >&2
+        fi
+        : > /var/lib/cisma-os/hda-jack-applied 2>/dev/null || true
+    fi
+
     # Jogos: vm.max_map_count alto (Steam/Proton) ja valendo, sem esperar o proximo boot
     if [ -f /usr/lib/sysctl.d/80-cisma-games.conf ] && command -v sysctl >/dev/null 2>&1; then
         sysctl -q -p /usr/lib/sysctl.d/80-cisma-games.conf 2>/dev/null || true

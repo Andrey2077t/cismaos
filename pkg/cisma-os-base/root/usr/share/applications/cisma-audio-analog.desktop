@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Áudio: forçar saída analógica (liga/desliga)
+Comment=Para placas que não detectam o fone: usa a saída analógica como padrão em vez do HDMI
+Exec=cisma-audio-heal --force-analog toggle
+Icon=audio-card
+Terminal=true
+Categories=Settings;HardwareSettings;
+Keywords=audio;som;fone;headset;analogico;hdmi;p2;detectar;

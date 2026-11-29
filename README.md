@@ -6,6 +6,8 @@ O Cisma OS monitora dispositivos de som conectados. Ao conectar ou remover um di
 
 Se uma entrada ou saída não aparecer, abra **Atualizar dispositivos de áudio** no menu. Esse comando recarrega o detector de placas do PulseAudio e reaplica o ajuste de perfil, sem reiniciar o computador. A enumeração pode interromper o áudio por alguns segundos.
 
+**Fone/placa analógica que não é detectada (tudo em "off", som caindo no monitor/HDMI):** algumas placas (por exemplo Realtek ALC662) não avisam quando o fone é plugado, então todas as portas aparecem como "não disponível" e o PulseAudio deixa a placa em `off`. O sistema já confere os conectores por polling (`/usr/lib/modprobe.d/cisma-hda-jack.conf`, vale depois de reiniciar). Se mesmo assim a detecção não voltar, ligue o modo forçado: `cisma-audio-heal --force-analog on` (conector traseiro/verde) ou `on-front` (frente do gabinete); `off` desliga, `status` mostra, e há o atalho *Áudio: forçar saída analógica (liga/desliga)* no menu. Com o modo ligado, a placa analógica parada em `off` ganha o perfil de saída e vira a saída padrão a cada login. Fica desligado por padrão para não mandar o som a um conector vazio em quem usa só HDMI. A escolha fica em `~/.config/cisma-os/audio-force-analog`.
+
 O Cisma OS não possui malwares, nós não nos responsabilizamos se uma pessoa fizer um fork fornecendo malwares na versão dela, não temos afiliação com nenhum fork.
 
 Sistema operacional focado em privacidade, desempenho e velocidade. Um desktop limpo, leve e sob controle. Sem telemetria, sem serviços desnecessários e sem atrito.
@@ -69,7 +71,7 @@ O **Cisma Disk** (`cisma-disk`, no Menu Iniciar) mostra o que está pesando no c
 - **Visão Geral:** uso do disco principal, divisão por categoria (Arquivos Pessoais, Jogos e Aplicativos, Arquivos do Sistema, Downloads, Outros), os programas que mais pesam e os maiores arquivos encontrados.
 - **Arquivos Pesados:** lista dos maiores arquivos. Clique numa linha para *Mostrar na pasta*, *Abrir*, *Copiar caminho* ou *Mover para a lixeira* (sempre com confirmação; nada é apagado de vez).
 - **Desinstalar Programas:** os mesmos programas do *Desinstalar Programas* do sistema, ordenados por tamanho. A remoção usa o mesmo `apt-helper` e as mesmas proteções (recusa o que quebraria o Cisma OS) e mostra o que sai junto antes de confirmar.
-- **Limpar Arquivos Temporários:** só mexe na sua conta (miniaturas, cache de aplicativos e lixeira), mostra quanto vai liberar e pede confirmação. Não precisa de senha.
+- **Limpar Arquivos Temporários:** só mexe na sua conta (miniaturas, cache de navegadores (e pip) e lixeira), mostra quanto vai liberar e pede confirmação. Não precisa de senha.
 - **Configurações:** tamanho mínimo para um arquivo contar como grande (50 MB a 1 GB) e onde procurar (só a pasta pessoal ou também `/var`, `/opt`, `/usr`...). A escolha fica em `~/.config/cisma-os/disk.conf`.
 
 A análise só lê o disco, roda em segundo plano, não segue links simbolicos e não sai do disco (pontos de rede ficam de fora). Arquivos de jogos (Steam, Wine, Lutris) não entram na lista de arquivos grandes: desinstale-os pelo launcher. `F5` reanalisa, `Esc` fecha. `cisma-disk --dry-run` simula tudo sem remover nada.
