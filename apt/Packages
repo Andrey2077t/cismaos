@@ -13,20 +13,6 @@ Description: Pacote de transicao para Cisma OS
  Este pacote vazio transfere atualizacoes antigas para cisma-os-base.
 
 Package: andrey-os-base
-Version: 1.0.3
-Architecture: all
-Depends: cisma-os-base (= 1.0.3)
-Filename: pool/andrey-os-base_1.0.3_all.deb
-Size: 536
-MD5sum: 15930a8918eb5e2104eee6229b368501
-SHA1: c96b02f5e962729e83f603f2f798315b12e5b429
-SHA256: 845385f71466f658f7779f55e5809b7b60e539f5230a2214126068b259e38fd8
-Section: misc
-Priority: optional
-Description: Pacote de transicao para Cisma OS
- Este pacote vazio transfere atualizacoes antigas para cisma-os-base.
-
-Package: andrey-os-base
 Version: 1.0.4
 Architecture: all
 Depends: cisma-os-base (= 1.0.4)
@@ -138,6 +124,20 @@ Priority: optional
 Description: Pacote de transicao para Cisma OS
  Este pacote vazio transfere atualizacoes antigas para cisma-os-base.
 
+Package: andrey-os-base
+Version: 1.1.2
+Architecture: all
+Depends: cisma-os-base (= 1.1.2)
+Filename: pool/andrey-os-base_1.1.2_all.deb
+Size: 532
+MD5sum: c693e8f0b20ee9f374b0fdc2bd032e39
+SHA1: 711104c333b09757fa74aaf0daabc2ba0a781858
+SHA256: 24ebf37bbe65c54f81c869e7be2890bfd906bdf3d7f926e80325a258cf0a7e7e
+Section: misc
+Priority: optional
+Description: Pacote de transicao para Cisma OS
+ Este pacote vazio transfere atualizacoes antigas para cisma-os-base.
+
 Package: cisma-os-base
 Version: 1.0
 Architecture: amd64
@@ -153,30 +153,6 @@ Size: 2247744
 MD5sum: d7bcce3871f4768f88a8edb454ee2c7d
 SHA1: 596129b931271af69a93c30f89cdb9f0d98b0b44
 SHA256: 806905840c629bf1e22b20c2646620e92c2031e4cf73119b934b98063c94d68d
-Section: misc
-Priority: optional
-Description: Identidade visual e atualizador do Cisma OS
- Paineis (barra superior e dock), icones vermelhos, wallpaper, tema Plymouth,
- branding do instalador, conky, as janelas "Desinstalar Programas" e Display de volume (Qt6), além do atualizador
- "cisma-update", que busca novas versoes no repositorio apt do projeto (GitHub Pages). Tambem traz o
- suporte a compactar/extrair arquivos (Engrampa), o editor de codigo Cisma Code (Qt6), os aplicativos Cisma Music e Cisma Share, os Perfis de Sessão (Diário, Focus, Competitive e Dev) e o "Executar com Proton" (cisma-exe),
- que abre .exe com duplo clique pelo umu-launcher + Proton-GE.
-
-Package: cisma-os-base
-Version: 1.0.3
-Architecture: amd64
-Maintainer: Cisma OS <cisma-os@localhost>
-Installed-Size: 5140
-Depends: mate-panel, mate-applets, libglib2.0-bin, pulseaudio-utils, desktop-file-utils, shared-mime-info, libgtk-3-bin, udisks2, gvfs, gvfs-backends, gvfs-fuse, curl, jq, zenity, pkexec, python3, python3-gi, gir1.2-gtk-3.0, gir1.2-wnck-3.0, librsvg2-common, xinput, chromium | chromium-browser | google-chrome-stable, wmctrl, bluez, blueman, engrampa, zip, unzip, 7zip | p7zip-full, libqt6widgets6t64 | libqt6widgets6, libqt6svg6t64 | libqt6svg6, libqt6network6t64 | libqt6network6, qt6-qpa-plugins, libxcb-cursor0
-Recommends: fonts-dejavu-core, python3-pyflakes, git, plymouth, pulseaudio-module-bluetooth, bluez-obexd, unrar | unrar-free, xz-utils, bzip2, zstd, icoutils, libnotify-bin
-Suggests: umu-launcher, qemu-system-x86, libvirt-daemon-system, virt-manager, ovmf
-Breaks: andrey-os-base (<< 0.6.0)
-Replaces: andrey-os-base (<< 0.6.0)
-Filename: pool/cisma-os-base_1.0.3_amd64.deb
-Size: 2247662
-MD5sum: 5fae435d7d951697f41c5669ccffe753
-SHA1: e757f4f9bdbaf92f6c4908b8d25cfb69693c372e
-SHA256: ed27bc79bb579bb17d8f6d8702c97bcf548b020a5a4bdee8e3a824228e88e7f7
 Section: misc
 Priority: optional
 Description: Identidade visual e atualizador do Cisma OS
@@ -369,6 +345,30 @@ Size: 2424126
 MD5sum: 1373a9694480ada493a8859d60080ea6
 SHA1: 3c8c117052e0bd73b1e739594ee106a8ba23176e
 SHA256: d37ed6524de9e5e7ec3c07267c95093067e42144d71398853fb675b45a8e635a
+Section: misc
+Priority: optional
+Description: Identidade visual e atualizador do Cisma OS
+ Paineis (barra superior e dock), seletor de estilo Cisma Taskbar e barra alternativa Cisma Pulse, icones vermelhos, wallpaper, tema Plymouth,
+ branding do instalador, conky, as janelas "Desinstalar Programas" e Display de volume (Qt6), além do atualizador
+ "cisma-update", que busca novas versoes no repositorio apt do projeto (GitHub Pages). Tambem traz o
+ suporte a compactar/extrair arquivos (Engrampa), o editor de codigo Cisma Code (Qt6), o analisador de espaco em disco Cisma Disk (Qt6), os aplicativos Cisma Music e Cisma Share, os Perfis de Sessão (Diário, Focus, Competitive e Dev) e o "Executar com Proton" (cisma-exe),
+ que abre .exe com duplo clique pelo umu-launcher + Proton-GE.
+
+Package: cisma-os-base
+Version: 1.1.2
+Architecture: amd64
+Maintainer: Cisma OS <cisma-os@localhost>
+Installed-Size: 5772
+Depends: mate-panel, mate-applets, libglib2.0-bin, pulseaudio-utils, desktop-file-utils, shared-mime-info, libgtk-3-bin, udisks2, gvfs, gvfs-backends, gvfs-fuse, curl, jq, zenity, pkexec, python3, python3-gi, gir1.2-gtk-3.0, gir1.2-wnck-3.0, librsvg2-common, xinput, chromium | chromium-browser | google-chrome-stable, wmctrl, bluez, blueman, engrampa, zip, unzip, 7zip | p7zip-full, libqt6widgets6t64 | libqt6widgets6, libqt6svg6t64 | libqt6svg6, libqt6network6t64 | libqt6network6, qt6-qpa-plugins, libxcb-cursor0
+Recommends: fonts-dejavu-core, python3-pyflakes, git, plymouth, pulseaudio-module-bluetooth, bluez-obexd, unrar | unrar-free, xz-utils, bzip2, zstd, icoutils, libnotify-bin
+Suggests: umu-launcher, qemu-system-x86, libvirt-daemon-system, virt-manager, ovmf
+Breaks: andrey-os-base (<< 0.6.0)
+Replaces: andrey-os-base (<< 0.6.0)
+Filename: pool/cisma-os-base_1.1.2_amd64.deb
+Size: 2425298
+MD5sum: d5213a2b3ddb6ce81ad68025ab59492f
+SHA1: d91c08457adfa743f92b7ab70940e83ca7787095
+SHA256: d466b86c157afecdf39d0f30fcc5705903f9031182c79929c8ce8caa691c94c8
 Section: misc
 Priority: optional
 Description: Identidade visual e atualizador do Cisma OS

@@ -2,10 +2,10 @@ Origin: Cisma OS
 Label: Cisma OS
 Suite: stable
 Description: Repositorio do Cisma OS
-Date: Sat, 28 Nov 2026 23:47:04 +0000
+Date: Sun, 29 Nov 2026 17:40:25 +0000
 MD5Sum:
- 417d742c07ad52b59d18b27a49762976 23540 Packages
- 642ad57597f09bd72ebef4c0e9c0a70b 3447 Packages.gz
+ dfabb356a2083aeaecacb3f2579ada4e 23655 Packages
+ a626cedb0beb3abee3c935cde1471908 3455 Packages.gz
 SHA256:
- e58fb64e4936b7defed4353d05d1ddfb317eb409bf1ff7dfcaa039fae6e03f4e 23540 Packages
- 6291549cdd13a669b3d2b386a887dc41f01eb09c369c464e3bec866c0c874aa5 3447 Packages.gz
+ 6f99bc148a81f6e1489aa0a75621c80b5c4edf08dcaae843d52d20417f88e400 23655 Packages
+ 643784be5a94913cf36d0b548d157ba99dc6a8e2092face6256c92c8bade7a95 3455 Packages.gz

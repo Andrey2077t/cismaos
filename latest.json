@@ -1,6 +1,6 @@
 {
-  "version": "1.1.1",
-  "previous": "1.1",
-  "notes": "Adiciona o Cisma Disk (analisador de espaço em disco)",
-  "date": "2026-11-28T23:47:04Z"
+  "version": "1.1.2",
+  "previous": "1.1.1",
+  "notes": "correção de áudio",
+  "date": "2026-11-29T17:40:25Z"
 }
