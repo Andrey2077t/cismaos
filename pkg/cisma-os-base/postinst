@@ -1,0 +1,122 @@
+#!/bin/sh
+# Roda na instalacao e em toda atualizacao do cisma-os-base.
+set -e
+
+case "$1" in
+configure)
+    # Migra as fontes do repositorio assinado da edicao anterior sem tocar no dominio remoto.
+    rm -f /etc/apt/sources.list.d/andrey-os.list
+    rm -f /usr/share/keyrings/andrey-os.gpg
+    # Remove atalhos/binarios antigos do CismaCam em sistemas atualizados.
+    rm -f /usr/bin/cismacam /usr/share/applications/cismacam.desktop
+
+    # versao do pacote -> os-release, issue, motd (sempre iguais ao que foi publicado)
+    /usr/lib/cisma-os/sync-version || true
+
+    # GRUB: o titulo do menu de boot ("<NOME> GNU/Linux") fica GRAVADO em /boot/grub/grub.cfg
+    # na hora do update-grub. Trocar o os-release nao basta: sistemas instalados quando a marca
+    # ainda era "Andrey OS" continuam mostrando o nome antigo ate o grub.cfg ser regenerado.
+    # (Na ISO/chroot nao existe grub.cfg, entao nada acontece aqui.)
+    if [ -f /etc/default/grub ] && grep -q '^GRUB_DISTRIBUTOR=.*Andrey' /etc/default/grub 2>/dev/null; then
+        sed -i '/^GRUB_DISTRIBUTOR=/ s/Andrey OS/Cisma OS/g; /^GRUB_DISTRIBUTOR=/ s/Andrey/Cisma/g' /etc/default/grub || true
+    fi
+    if [ -f /boot/grub/grub.cfg ] && grep -q 'Andrey OS' /boot/grub/grub.cfg 2>/dev/null; then
+        if command -v update-grub >/dev/null 2>&1; then
+            update-grub >/dev/null 2>&1 || echo "cisma-os-base: aviso: update-grub falhou; rode 'sudo update-grub' manualmente" >&2
+        else
+            echo "cisma-os-base: aviso: update-grub ausente; titulo do GRUB nao foi atualizado" >&2
+        fi
+    fi
+
+    # padroes do MATE (gschema override) e layout dos paineis
+    glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || echo "cisma-os-base: aviso: glib-compile-schemas falhou" >&2
+
+    # icones "cisma-*" tambem no hicolor (qualquer tema os encontra) + caches
+    mkdir -p /usr/share/icons/hicolor/scalable/apps
+    cp -f /usr/share/icons/Cisma/scalable/apps/cisma-*.svg /usr/share/icons/hicolor/scalable/apps/ 2>/dev/null || true
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+    gtk-update-icon-cache -f -t /usr/share/icons/Cisma 2>/dev/null || true
+
+    # Som: opcoes do snd_hda_intel (deteccao de conector por polling). O modulo pode ser carregado pelo initramfs,
+    # entao reconstroi uma vez por instalacao para valer ja no proximo boot (best-effort; nunca falha a atualizacao).
+    if [ -f /usr/lib/modprobe.d/cisma-hda-jack.conf ] && [ ! -f /var/lib/cisma-os/hda-jack-applied ]; then
+        mkdir -p /var/lib/cisma-os 2>/dev/null || true
+        if command -v update-initramfs >/dev/null 2>&1; then
+            update-initramfs -u >/dev/null 2>&1 || echo "cisma-os-base: aviso: update-initramfs falhou; rode 'sudo update-initramfs -u'" >&2
+        fi
+        : > /var/lib/cisma-os/hda-jack-applied 2>/dev/null || true
+    fi
+
+    # Jogos: vm.max_map_count alto (Steam/Proton) ja valendo, sem esperar o proximo boot
+    if [ -f /usr/lib/sysctl.d/80-cisma-games.conf ] && command -v sysctl >/dev/null 2>&1; then
+        sysctl -q -p /usr/lib/sysctl.d/80-cisma-games.conf 2>/dev/null || true
+    fi
+
+    # Plymouth: tema "cisma"
+    if command -v plymouth-set-default-theme >/dev/null 2>&1 && [ -f /usr/share/plymouth/themes/cisma/cisma.plymouth ]; then
+        plymouth-set-default-theme -R cisma 2>/dev/null || true
+    fi
+
+    # Calamares: nome, cores e logo no branding existente (idempotente; ignora se nao houver)
+    CB=$(find /etc/calamares /usr/share/calamares -maxdepth 3 -name branding.desc 2>/dev/null | head -1 || true)
+    if [ -n "$CB" ]; then
+        CD=$(dirname "$CB")
+        for k in productName shortProductName versionedName shortVersionedName bootloaderEntryName; do
+            sed -i "s|^\( *$k: *\).*|\1Cisma OS|" "$CB" || true
+        done
+        sed -i 's|^\( *version: *\).*|\11.0|; s|^\( *shortVersion: *\).*|\11.0|' "$CB" || true
+        # as chaves de estilo do Calamares comecam com maiuscula (SidebarBackground); aceita as duas
+        sed -i 's|^\( *[Ss]idebarBackground: *\).*|\1"#0b0306"|; s|^\( *[Ss]idebarText: *\).*|\1"#ededf0"|; s|^\( *[Ss]idebarTextSelect: *\).*|\1"#ffffff"|; s|^\( *[Ss]idebarTextHighlight: *\).*|\1"#ed1226"|' "$CB" || true
+        LOGO=/usr/share/cisma-os/calamares/logo.png
+        if [ -f "$LOGO" ]; then
+            for k in productLogo productIcon; do
+                f=$(sed -n "s|^ *$k: *[\"']\{0,1\}\([^\"' ]*\)[\"']\{0,1\} *\$|\1|p" "$CB" | head -1 || true)
+                case "$f" in *.png) cp -f "$LOGO" "$CD/$f" 2>/dev/null || true ;; esac
+            done
+        fi
+    fi
+
+    # Calamares: se o dicionario de senhas falhar, a pessoa pode marcar "aceitar senha fraca"
+    # (sem isso o botao Proximo fica travado). O dicionario em si vem do cracklib-runtime/wamerican.
+    CU=$(find /etc/calamares -maxdepth 3 -name users.conf 2>/dev/null | head -1 || true)
+    if [ -n "$CU" ]; then
+        sed -i 's|^\( *allowWeakPasswords: *\).*|\1true|' "$CU" || true
+    fi
+
+    # Calamares: sem a pegadinha do instalador classico do Debian (senha de root => sudo nao e instalado/usado).
+    # A conta criada na instalacao e administradora (grupo sudo, como no Ubuntu/Mint) e NAO se cria senha de root.
+    if [ -n "$CU" ]; then
+        if grep -q '^ *setRootPassword:' "$CU"; then
+            sed -i 's|^\( *setRootPassword: *\).*|\1false|' "$CU" || true
+        else
+            printf 'setRootPassword: false\n' >> "$CU" || true
+        fi
+        if grep -q '^ *sudoersGroup:' "$CU"; then
+            sed -i 's|^\( *sudoersGroup: *\).*|\1sudo|' "$CU" || true
+        else
+            printf 'sudoersGroup: sudo\n' >> "$CU" || true
+        fi
+        if ! awk '/^defaultGroups:/ {g=1; next} g && /^[ \t]*-/ {if ($0 ~ /[ \t-]sudo[ \t]*$/) f=1; next} g && !/^[ \t]*-/ {g=0} END {exit !f}' "$CU"; then
+            awk '/^defaultGroups:[ \t]*$/ { print; if ((getline nxt) > 0) { match(nxt, /^[ \t]*-[ \t]*/); if (RSTART) print substr(nxt, RSTART, RLENGTH) "sudo"; print nxt }; next } { print }' \
+                "$CU" > "$CU.cisma" && mv "$CU.cisma" "$CU" || rm -f "$CU.cisma"
+        fi
+    fi
+
+    # Bluetooth: padroes do bluetoothd (liga sozinho, repareia fone/mouse barato), regras de udev novas e
+    # grupo "bluetooth" para quem ja tinha conta (contas novas: cisma-firstboot e Calamares)
+    [ -x /usr/lib/cisma-os/bluetooth-helper ] && /usr/lib/cisma-os/bluetooth-helper defaults || true
+    udevadm control --reload 2>/dev/null || true
+    if getent group bluetooth >/dev/null 2>&1; then
+        for u in $(getent passwd | awk -F: '$3>=1000 && $3<60000 {print $1}'); do
+            usermod -aG bluetooth "$u" 2>/dev/null || true
+        done
+    fi
+    # Calamares: a conta criada na instalacao entra no grupo bluetooth (respeita a indentacao da lista)
+    if [ -n "$CU" ] && ! grep -q 'bluetooth' "$CU"; then
+        awk '/^defaultGroups:[ \t]*$/ { print; if ((getline nxt) > 0) { match(nxt, /^[ \t]*-[ \t]*/); if (RSTART) print substr(nxt, RSTART, RLENGTH) "bluetooth"; print nxt }; next } { print }' \
+            "$CU" > "$CU.cisma" && mv "$CU.cisma" "$CU" || rm -f "$CU.cisma"
+    fi
+    ;;
+esac
+
+exit 0

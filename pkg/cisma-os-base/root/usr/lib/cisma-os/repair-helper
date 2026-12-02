@@ -1,0 +1,103 @@
+#!/bin/bash
+# Roda como root (via pkexec) a pedido do "Reparar o Cisma OS" (cisma-repair). So aceita as operacoes abaixo.
+#   repair-helper fix-packages    termina instalacoes/atualizacoes interrompidas e conserta dependencias
+#   repair-helper fix-dkms        recompila drivers (NVIDIA etc.) para os kernels instalados e refaz o initramfs
+#   repair-helper fix-initramfs   refaz a imagem de boot de todos os kernels e o menu do GRUB
+#   repair-helper fix-boot        reinstala o gerenciador de boot (UEFI ou BIOS) e refaz o menu
+#   repair-helper fix-sources     garante fontes do Debian (atualizacoes, seguranca, firmware nao livre)
+#   repair-helper clean-cache     apaga o cache de pacotes baixados (apt-get clean)
+#   repair-helper show-log        mostra erros do ultimo boot e as ultimas acoes do apt (so leitura)
+export DEBIAN_FRONTEND=noninteractive
+cmd="${1:-}"
+
+CODENAME="${CISMA_CODENAME:-$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release 2>/dev/null | head -1)}"
+CODENAME="${CODENAME:-trixie}"
+MIRROR="http://deb.debian.org/debian"
+SECURITY="http://security.debian.org/debian-security"
+COMPONENTS="main contrib non-free non-free-firmware"
+APT_DIR="${CISMA_APT_DIR:-/etc/apt}"
+CMDLINE="${CISMA_REPAIR_CMDLINE:-/proc/cmdline}"
+
+if [ "$cmd" != "show-log" ] && grep -qw 'boot=live' "$CMDLINE" 2>/dev/null; then
+    echo "Isso vale para o sistema instalado. Na sessao live nada e gravado no disco." >&2
+    exit 3
+fi
+
+apt_text() {
+    # tudo o que o apt le como fonte, sem comentarios
+    cat "$APT_DIR"/sources.list "$APT_DIR"/sources.list.d/*.list "$APT_DIR"/sources.list.d/*.sources 2>/dev/null \
+        | grep -Ev '^[[:space:]]*#' || true
+}
+
+fix_sources() {
+    local txt changed=0
+    txt=$(apt_text)
+    mkdir -p "$APT_DIR/sources.list.d"
+    if ! grep -Eq "^deb[^#]*[[:space:]]${CODENAME}[[:space:]]|^Suites:.*(^|[[:space:]])${CODENAME}([[:space:]]|\$)" <<<"$txt"; then
+        echo "==> Faltava a fonte principal do Debian ($CODENAME): adicionando"
+        printf 'deb %s %s %s\ndeb %s %s-updates %s\n' "$MIRROR" "$CODENAME" "$COMPONENTS" \
+            "$MIRROR" "$CODENAME" "$COMPONENTS" > "$APT_DIR/sources.list.d/cisma-debian.list"
+        changed=1
+    fi
+    if ! grep -q "${CODENAME}-security" <<<"$txt"; then
+        echo "==> Faltavam as atualizacoes de seguranca: adicionando"
+        printf 'deb %s %s-security %s\n' "$SECURITY" "$CODENAME" "$COMPONENTS" > "$APT_DIR/sources.list.d/cisma-security.list"
+        changed=1
+    fi
+    txt=$(apt_text)   # reler: as fontes acima podem ter acabado de ser criadas
+    if ! grep -q 'non-free-firmware' <<<"$txt"; then
+        echo "==> Faltava o componente de firmware (non-free-firmware): adicionando"
+        printf 'deb %s %s %s\n' "$MIRROR" "$CODENAME" "$COMPONENTS" > "$APT_DIR/sources.list.d/cisma-nonfree.list"
+        changed=1
+    fi
+    [ "$changed" = 1 ] || echo "As fontes de atualizacao ja estao corretas."
+    apt-get update
+}
+
+case "$cmd" in
+fix-packages)
+    dpkg --configure -a
+    apt-get install -f -y
+    echo "CISMA-REPAIR-OK" ;;
+fix-dkms)
+    if command -v dkms >/dev/null 2>&1; then
+        dkms autoinstall || echo "Aviso: o DKMS terminou com erro (veja acima)."
+    fi
+    update-initramfs -u -k all
+    echo "CISMA-REPAIR-OK" ;;
+fix-initramfs)
+    update-initramfs -u -k all
+    update-grub
+    echo "CISMA-REPAIR-OK" ;;
+fix-boot)
+    if [ -d /sys/firmware/efi ]; then
+        esp=/boot/efi
+        mountpoint -q "$esp" || mount "$esp" 2>/dev/null || {
+            echo "A particao EFI nao esta montada em /boot/efi e nao consegui montar." >&2; exit 4; }
+        # --force-extra-removable: tambem grava o boot "de reserva" (EFI/BOOT/BOOTX64.EFI), que funciona
+        # mesmo quando a memoria NVRAM da placa-mae esta cheia ou corrompida e recusa a entrada normal.
+        grub-install --target=x86_64-efi --efi-directory="$esp" --bootloader-id=CismaOS --recheck --force-extra-removable
+    else
+        src=$(findmnt -no SOURCE / 2>/dev/null || true)
+        disk=$(lsblk -no PKNAME "$src" 2>/dev/null | head -1 || true)
+        [ -n "$disk" ] || { echo "Nao consegui descobrir o disco do sistema (LVM/criptografia?). Faca pelo terminal: sudo grub-install /dev/sdX" >&2; exit 4; }
+        grub-install --target=i386-pc --recheck "/dev/$disk"
+    fi
+    update-grub
+    echo "CISMA-REPAIR-OK" ;;
+fix-sources)
+    fix_sources
+    echo "CISMA-REPAIR-OK" ;;
+clean-cache)
+    apt-get clean
+    echo "CISMA-REPAIR-OK" ;;
+show-log)
+    echo "=== Erros do ultimo boot ==="
+    journalctl -p 3 -b --no-pager -n 120 2>&1 | tail -n 120
+    echo
+    echo "=== Ultimas acoes de instalacao/atualizacao (apt) ==="
+    tail -n 40 /var/log/apt/history.log 2>/dev/null || echo "(sem historico)" ;;
+*)
+    echo "uso: repair-helper fix-packages|fix-dkms|fix-initramfs|fix-boot|fix-sources|clean-cache|show-log" >&2
+    exit 2 ;;
+esac

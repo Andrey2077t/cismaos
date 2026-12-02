@@ -1,0 +1,9 @@
+// Cisma OS: so segurança (origem padrão do Debian), nunca reinicia sozinho e nunca mexe sozinho em driver NVIDIA:
+// driver de video e escolhido/atualizado pelo "Drivers e hardware" (cisma-drivers), com a chave do Secure Boot tratada.
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Dependencies "false";
+Unattended-Upgrade::Package-Blacklist {
+    "nvidia-";
+    "libnvidia-";
+    "xserver-xorg-video-nvidia";
+};

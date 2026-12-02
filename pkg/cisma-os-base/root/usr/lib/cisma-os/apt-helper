@@ -1,0 +1,80 @@
+#!/bin/bash
+# Roda como root (via pkexec) a pedido da Loja de Aplicativos. So aceita as operacoes abaixo.
+#   apt-helper update
+#   apt-helper install PACOTE...
+#   apt-helper install-i386 PACOTE...     (habilita a arquitetura i386 antes: Steam, Wine)
+#   apt-helper remove PACOTE...
+#   apt-helper install-deb ARQUIVO.deb
+#   apt-helper flatpak-install ID         instala um app do Flathub (ex.: org.onlyoffice.desktopeditors)
+#   apt-helper flatpak-remove ID          remove um app Flatpak (e as bibliotecas que ficaram sem uso)
+export DEBIAN_FRONTEND=noninteractive
+set -e
+cmd="${1:-}"; shift || true
+
+valid() { [[ "$1" =~ ^[a-z0-9][a-z0-9+.-]*(:i386)?$ ]] || { echo "Nome de pacote invalido: $1" >&2; exit 2; }; }
+# ID de aplicativo Flatpak: nomes separados por ponto (org.mozilla.firefox, com.usebottles.bottles...)
+validid() { [[ "$1" =~ ^[A-Za-z0-9_]+(\.[A-Za-z0-9_-]+)+$ ]] || { echo "ID de aplicativo Flatpak invalido: $1" >&2; exit 2; }; }
+flathub_setup() {
+    command -v flatpak >/dev/null 2>&1 || { echo "O Flatpak nao esta instalado." >&2; exit 2; }
+    flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+}
+need_lists() {
+    # sem indices do Debian (ISO limpa) nao ha o que instalar: atualiza primeiro.
+    # So conta indice de repositorio normal (".../dists/..." vira "_dists_" no nome do arquivo). O repo do
+    # Cisma OS e "flat" e, depois de "Atualizar Cisma OS", deixa um *_Packages em lists/ que enganava
+    # o teste antigo: a Loja nao rodava o apt-get update e dizia "pacote nao encontrado".
+    if ! compgen -G '/var/lib/apt/lists/*_dists_*Packages*' >/dev/null; then
+        apt-get update
+    fi
+}
+
+case "$cmd" in
+update)
+    apt-get update
+    # o catalogo do Flathub (busca da Loja) tambem atualiza; sem internet/Flatpak nao atrapalha o apt
+    if command -v flatpak >/dev/null 2>&1; then
+        { flathub_setup && flatpak update --system --appstream -y --noninteractive; } || echo "(aviso: nao consegui atualizar o catalogo do Flathub)"
+    fi ;;
+flatpak-install)
+    [ "$#" -eq 1 ] || exit 2
+    validid "$1"
+    flathub_setup
+    flatpak install --system -y --noninteractive flathub "$1" ;;
+flatpak-remove)
+    [ "$#" -eq 1 ] || exit 2
+    validid "$1"
+    command -v flatpak >/dev/null 2>&1 || { echo "O Flatpak nao esta instalado." >&2; exit 2; }
+    flatpak uninstall --system -y --noninteractive "$1"
+    flatpak uninstall --system --unused -y --noninteractive || true ;;
+install|install-i386)
+    [ "$#" -ge 1 ] || exit 2
+    for p in "$@"; do valid "$p"; done
+    if [ "$cmd" = install-i386 ]; then
+        dpkg --add-architecture i386
+        apt-get update
+        echo "steam steam/question select I AGREE" | debconf-set-selections 2>/dev/null || true
+        echo "steam steam/license note" | debconf-set-selections 2>/dev/null || true
+    else
+        need_lists
+    fi
+    apt-get install -y "$@" ;;
+remove)
+    [ "$#" -ge 1 ] || exit 2
+    for p in "$@"; do valid "$p"; done
+    # recusa se a remocao arrastaria o proprio sistema junto (mesma regra que a janela "Desinstalar Programas" usa)
+    python3 -I /usr/lib/cisma-os/cisma_uninstall.py check "$@" || exit 3
+    if apt-get -s remove "$@" 2>/dev/null | grep -Eq '^Remv (cisma-os-base|mate-desktop-environment|mate-panel|marco|lightdm|network-manager|xorg|systemd) '; then
+        echo "Recusado: remover isso quebraria o sistema." >&2; exit 3
+    fi
+    apt-get remove -y "$@" ;;
+install-deb)
+    f="${1:-}"
+    [ -f "$f" ] && [[ "$f" == *.deb ]] || { echo "Arquivo .deb invalido." >&2; exit 2; }
+    dpkg-deb -I "$f" >/dev/null 2>&1 || { echo "Esse arquivo nao e um pacote .deb valido." >&2; exit 2; }
+    need_lists
+    tmp=$(mktemp -d /var/tmp/cisma-deb.XXXXXX); trap 'rm -rf "$tmp"' EXIT
+    cp -- "$f" "$tmp/pacote.deb"; chmod 755 "$tmp"; chmod 644 "$tmp/pacote.deb"
+    apt-get install -y "$tmp/pacote.deb" ;;
+*)
+    echo "uso: apt-helper update|install|install-i386|remove|install-deb|flatpak-install|flatpak-remove ..." >&2; exit 2 ;;
+esac

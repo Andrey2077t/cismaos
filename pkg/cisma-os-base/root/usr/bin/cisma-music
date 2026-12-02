@@ -1,0 +1,43 @@
+#!/bin/sh
+# Cisma Music como aplicativo do Cisma OS: abre https://cismamusic.pages.dev/ numa janela propria
+# (sem abas e sem barra de enderecos), com perfil e icone proprios, separado do navegador.
+#   cisma-music         abre o aplicativo (se ja estiver aberto, so traz a janela para a frente)
+# Usa o Chromium em modo --app. Variavel opcional: CISMA_MUSIC_URL (outro endereco).
+URL="${CISMA_MUSIC_URL:-https://cismamusic.pages.dev/}"
+CLASS="CismaMusic"
+PROFILE="${XDG_CONFIG_HOME:-$HOME/.config}/cisma-music"
+
+BROWSER=""
+for b in chromium chromium-browser google-chrome-stable google-chrome; do
+    if command -v "$b" >/dev/null 2>&1; then BROWSER="$b"; break; fi
+done
+if [ -z "$BROWSER" ]; then
+    zenity --warning --no-wrap --title="Cisma Music" \
+        --text="O Cisma Music precisa do Chromium para abrir como aplicativo.\nInstale o \"Chromium\" pela Loja de Aplicativos.\n\nPor enquanto vou abrir no navegador." 2>/dev/null || true
+    exec xdg-open "$URL"
+fi
+
+# ja esta aberto: traz a janela para a frente em vez de abrir outra
+if pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1 && command -v wmctrl >/dev/null 2>&1; then
+    if wmctrl -x -l 2>/dev/null | grep -qi "cismamusic"; then
+        wmctrl -x -a "cismamusic" 2>/dev/null && exit 0
+    fi
+fi
+
+# primeira vez: usa a barra de titulo do sistema (igual aos outros aplicativos do Cisma OS)
+if [ ! -e "$PROFILE/Default/Preferences" ]; then
+    mkdir -p "$PROFILE/Default"
+    printf '%s\n' '{"browser":{"custom_chrome_frame":false}}' > "$PROFILE/Default/Preferences"
+fi
+
+# autoplay liberado: a musica continua/retoma sem pedir clique; teclas de midia (MPRIS) funcionam pelo Chromium
+exec "$BROWSER" \
+    --app="$URL" \
+    --class="$CLASS" \
+    --user-data-dir="$PROFILE" \
+    --no-first-run --no-default-browser-check \
+    --disable-session-crashed-bubble --hide-crash-restore-bubble \
+    --password-store=basic \
+    --lang=pt-BR \
+    --autoplay-policy=no-user-gesture-required \
+    --disable-features=Translate,MediaRouter

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Primeiros passos
+GenericName=Guia inicial
+Comment=Loja, atualizações, drivers, pontos de restauração e reparo em um só lugar
+Exec=cisma-welcome
+Icon=help-browser
+Terminal=false
+Categories=System;Settings;
+Keywords=ajuda;primeiros passos;comecar;guia;bem-vindo;

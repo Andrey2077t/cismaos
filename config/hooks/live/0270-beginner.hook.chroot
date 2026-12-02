@@ -1,0 +1,25 @@
+#!/bin/sh
+# Trava de build das coisas para iniciantes: melhor quebrar aqui do que entregar uma ISO sem elas,
+# ou com os incomodos que fazem iniciante largar o Ubuntu (Snap forcado, aviso/propaganda no apt, telemetria).
+set -e
+
+for pkg in flatpak xdg-desktop-portal-gtk systemd-zram-generator unattended-upgrades timeshift ntfs-3g exfatprogs; do
+    if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
+        echo "ERRO: pacote '$pkg' ausente na imagem (recursos para iniciantes)." >&2
+        exit 1
+    fi
+done
+for f in /usr/bin/cisma-repair /usr/lib/cisma-os/repair-helper /usr/lib/cisma-os/pre-upgrade-snapshot /usr/bin/cisma-welcome \
+         /etc/profile.d/cisma-shell.sh /etc/NetworkManager/conf.d/20-cisma-wifi.conf \
+         /usr/lib/systemd/zram-generator.conf.d/cisma.conf /etc/apt/apt.conf.d/20cisma-auto-upgrades; do
+    [ -e "$f" ] || { echo "ERRO: $f ausente depois de instalar o cisma-os-base." >&2; exit 1; }
+done
+
+# Nada de Snap forcado, propaganda no apt, relatorio de erros ou telemetria (README: "Sem telemetria")
+for pkg in snapd ubuntu-advantage-tools ubuntu-pro-client popularity-contest apport whoopsie ubuntu-report; do
+    if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
+        echo "ERRO: '$pkg' esta instalado, mas o Cisma OS promete sem Snap, sem propaganda e sem telemetria." >&2
+        exit 1
+    fi
+done
+exit 0

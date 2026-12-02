@@ -1,0 +1,184 @@
+# ---- Desktop (MATE: mesmo layout de barra superior Aplicativos/Locais/Sistema)
+mate-desktop-environment-core
+mate-desktop-environment-extras
+mate-tweak
+mate-applets
+mate-media
+mate-panel
+mate-notification-daemon
+mate-polkit
+marco
+lightdm
+lightdm-gtk-greeter
+dbus-x11
+xorg
+xserver-xorg-input-all
+
+# ---- Aplicativos do dock
+firefox-esr
+firefox-esr-l10n-pt-br
+# Cisma AI (cismaai.pages.dev) e Cisma Music (cismamusic.pages.dev) abrem como aplicativos proprios:
+# Chromium em modo --app (cisma-ai, cisma-music), cada um com perfil e janela separados
+# wmctrl: traz a janela do Cisma AI para a frente se ja estiver aberta
+chromium
+chromium-l10n
+wmctrl
+mate-terminal
+caja
+mate-system-monitor
+mate-control-center
+mate-menu
+
+# ---- Compactar e extrair arquivos (nativo: Engrampa no Caja, botao direito > Extrair aqui / Comprimir)
+# engrampa: janela + menu de contexto do Caja. Os "backends" abaixo sao o que ele chama de verdade
+# (com --apt-recommends false nenhum vem sozinho): zip/unzip (.zip), 7zip (.7z e varios outros),
+# unrar (.rar, vem do non-free), xz/bzip2/zstd (.tar.xz .tar.bz2 .tar.zst). tar e gzip ja sao Essential.
+# lzop/cpio/arj: formatos antigos que o Engrampa tambem abre. Conferido pelo hook 0260-archive.
+engrampa
+zip
+unzip
+7zip
+unrar
+xz-utils
+bzip2
+zstd
+lzop
+cpio
+arj
+
+# ---- Executar .exe com duplo clique (cisma-exe + umu-launcher; o umu-launcher e o Proton-GE entram no hook 0155-umu)
+# icoutils: wrestool/icotool tiram o icone do .exe para o atalho   libnotify-bin: notify-send (aviso "abrindo...")
+# ca-certificates: o hook baixa o umu-launcher e o Proton-GE do GitHub por HTTPS
+icoutils
+libnotify-bin
+ca-certificates
+
+# ---- Cisma Code (editor de codigo, janela Qt6 que vem no cisma-os-base)
+# fonts-dejavu-core: fonte monoespacada do editor   python3-pyflakes: avisos na aba PROBLEMAS (Python)
+# git: painel Git e a barra de status do editor
+fonts-dejavu-core
+python3-pyflakes
+
+# ---- Painel de sistema (réplica do widget da direita)
+conky-all
+
+# ---- Visual
+fonts-inter
+fonts-noto-core
+adwaita-icon-theme
+gnome-themes-extra
+gnome-themes-extra-data
+plymouth
+plymouth-themes
+
+# ---- Reconhecer coisa nova sem reiniciar (com --apt-recommends false nada disso vem sozinho)
+# desktop-file-utils: update-desktop-database (gatilho do dpkg: "Abrir com" e associacoes de app recem-instalado)
+# shared-mime-info: update-mime-database   libgtk-3-bin: gtk-update-icon-cache (icone de app novo)
+# udisks2 + gvfs: pendrive/HD externo/celular aparecem e montam ao plugar (Caja)
+desktop-file-utils
+shared-mime-info
+libgtk-3-bin
+hicolor-icon-theme
+udisks2
+gvfs
+gvfs-backends
+gvfs-fuse
+
+# ---- Rede, som, energia
+network-manager
+network-manager-gnome
+pulseaudio
+pavucontrol
+pulseaudio-utils
+rtkit
+alsa-utils
+mate-power-manager
+
+
+
+# ---- Instalador: ferramentas de disco (sem recomendados, nada disso vem sozinho)
+# fdisk traz o sfdisk (o Calamares/KPMcore cria as particoes com ele); dosfstools = mkfs.fat da particao EFI
+fdisk
+gdisk
+parted
+dosfstools
+e2fsprogs
+rsync
+squashfs-tools
+grub-common
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
+efibootmgr
+os-prober
+
+# ---- Instalador gráfico
+calamares
+calamares-settings-debian
+
+# ---- Conta/login da sessão live (assistente cisma-firstboot cria a conta; nada vem pronto)
+# Com --apt-recommends false nada disso vem sozinho, então fica explícito:
+whiptail
+kbd
+passwd
+libpam-systemd
+dbus-user-session
+polkitd
+pkexec
+
+# ---- Atualizador (cisma-update), tela "Sobre" e pacote cisma-os-base
+zenity
+jq
+python3-gi
+gir1.2-gtk-3.0
+# gir1.2-wnck-3.0: cisma-tabs (Ctrl+1..9 e agrupar abas) le a lista de janelas do mesmo jeito que o painel
+gir1.2-wnck-3.0
+librsvg2-common
+
+# ---- Ferramentas que os scripts do cisma-os-base chamam (com --apt-recommends false nada disso vem sozinho)
+# dconf-cli: cisma-keys/session-setup (lista e limpa atalhos)   mate-utils: mate-screenshot (Print, Super+Shift+S)
+# xdg-user-dirs/xdg-utils: pasta Modelos e cisma-lock   psmisc: killall (recarga dos paineis)
+# libxtst6: cisma-superkey (XRecord) e cisma-clipboard (colar com XTest)
+dconf-cli
+mate-utils
+xinput
+xdg-user-dirs
+xdg-utils
+psmisc
+libxtst6
+
+# ---- Dicionario de senhas (sem isso o instalador mostra "error loading dictionary")
+cracklib-runtime
+wamerican
+
+# ---- Utilitários
+sudo
+locales
+console-setup
+keyboard-configuration
+live-boot
+live-config
+live-config-systemd
+bash-completion
+git
+curl
+nano
+htop
+
+# ---- Para quem esta chegando (iniciantes vindos do Windows/Ubuntu) ----
+# Com --apt-recommends false nada vem sozinho, entao tudo fica explicito aqui.
+# flatpak + xdg-desktop-portal-gtk: Flathub na Loja = programas novos sem esperar o proximo Debian (o portal e o seletor de arquivos deles)
+# systemd-zram-generator: swap comprimida na RAM (o instalador sozinho sugere pouca swap)
+# unattended-upgrades: correcoes de seguranca sozinhas (so seguranca, sem reiniciar, sem mexer em driver NVIDIA)
+# timeshift: pontos de restauracao; o pacote cisma-os-base cria um antes de atualizar kernel/driver (se ativado)
+# ntfs-3g/exfatprogs: disco/pendrive do Windows lido e gravado    fonts-*: documentos do Office sem a diagramacao quebrada
+flatpak
+xdg-desktop-portal-gtk
+systemd-zram-generator
+unattended-upgrades
+timeshift
+ntfs-3g
+exfatprogs
+fonts-liberation
+fonts-crosextra-carlito
+fonts-crosextra-caladea

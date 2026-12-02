@@ -1,0 +1,4 @@
+// Cisma OS: atualizacoes de SEGURANCA do Debian sao instaladas sozinhas (sem reiniciar o PC sozinho).
+// Para desligar:  sudo sh -c 'echo "APT::Periodic::Unattended-Upgrade \"0\";" > /etc/apt/apt.conf.d/99cisma-sem-auto'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";

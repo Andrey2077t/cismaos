@@ -1,0 +1,132 @@
+#!/bin/sh
+# Executar .exe com duplo clique: instala o umu-launcher (o launcher do Proton fora da Steam) e deixa o Proton-GE
+# dentro da ISO, para o primeiro .exe abrir sem instalar nada.
+# Roda depois do hook de jogos (0150: arquitetura i386 + Mesa 32 bits) e do cisma-os-base (0050: traz o cisma-exe,
+# o handler de .exe e o cisma_games.py, que este hook reaproveita para baixar o Proton-GE com SHA-512 conferido).
+#
+# Por que num hook e nao em config/package-lists: o umu-launcher nao esta nos repositorios do Debian; o projeto
+# publica o .deb para o Debian 13 nas releases do GitHub. O Proton-GE tambem so existe no GitHub.
+# Quem ja usa o sistema e nao reinstala a ISO: o cisma-exe cai no Wine puro (aviso) ate ter o umu-run.
+set -e
+export DEBIAN_FRONTEND=noninteractive
+
+UMU_API="https://api.github.com/repos/Open-Wine-Components/umu-launcher/releases/latest"
+UMU_PREFIX="https://github.com/Open-Wine-Components/umu-launcher/releases/download/"
+PROTON_DIR=/usr/share/cisma-os/proton
+# Fallback fixo para quando a cota anonima da API do GitHub retorna 403.
+# Versao e hashes conferidos na pagina oficial da release; atualize juntos ao trocar a versao.
+UMU_FALLBACK_TAG=1.4.4
+UMU_FALLBACK_PYTHON_SHA256=602c4ac7210a54b835530f927b10c2781e51e294b1cf46448006e48fae66f232
+UMU_FALLBACK_LAUNCHER_SHA256=11a22c8125787e861355bf93953783f61420840fae6e9c0fd43c28dc01e0a947
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+chmod 755 "$WORK"   # o apt (usuario _apt) precisa conseguir ler os .deb daqui
+
+apt-get update
+
+# GITHUB_TOKEN (se o ambiente tiver) evita o limite de consultas anonimas da API do GitHub
+curl_get() {   # curl_get URL DESTINO
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+        curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 \
+            -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GITHUB_TOKEN" -o "$2" "$1"
+    else
+        curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 \
+            -H "Accept: application/vnd.github+json" -o "$2" "$1"
+    fi
+}
+
+fetch_release() {
+    # Evita repetir a chamada para sempre quando a resposta e 403 (cota de API), mas ainda tenta uma vez.
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+        if curl -fsSL --retry 1 --retry-delay 3 --connect-timeout 30 \
+            -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -o "$WORK/release.json" "$UMU_API"; then
+            return 0
+        fi
+    elif curl -fsSL --retry 1 --retry-delay 3 --connect-timeout 30 \
+        -H "Accept: application/vnd.github+json" -o "$WORK/release.json" "$UMU_API"; then
+        return 0
+    fi
+
+    echo "AVISO: API do GitHub indisponivel (por exemplo, HTTP 403); usando UMU $UMU_FALLBACK_TAG com SHA-256 fixo." >&2
+    jq -n --arg tag "$UMU_FALLBACK_TAG" --arg prefix "$UMU_PREFIX" \
+          --arg pysha "$UMU_FALLBACK_PYTHON_SHA256" --arg umusha "$UMU_FALLBACK_LAUNCHER_SHA256" \
+          '{assets:[
+            {name:("python3-umu-launcher_"+$tag+"-1_amd64_debian-13.deb"),browser_download_url:($prefix+$tag+"/python3-umu-launcher_"+$tag+"-1_amd64_debian-13.deb"),digest:("sha256:"+$pysha)},
+            {name:("umu-launcher_"+$tag+"-1_all_debian-13.deb"),browser_download_url:($prefix+$tag+"/umu-launcher_"+$tag+"-1_all_debian-13.deb"),digest:("sha256:"+$umusha)}
+          ]}' > "$WORK/release.json"
+}
+
+echo "==> Consultando a ultima versao do umu-launcher"
+fetch_release
+
+fetch_deb() {   # fetch_deb REGEX DESTINO: baixa o arquivo da release que casa com o nome e confere o SHA-256
+    line=$(jq -r --arg re "$1" '[.assets[] | select(.name | test($re))] | first
+                                | if . == null then empty else "\(.browser_download_url) \(.digest // "")" end' "$WORK/release.json")
+    if [ -z "$line" ]; then
+        echo "ERRO: a release do umu-launcher nao tem arquivo '$1'. Arquivos: $(jq -r '[.assets[].name] | join(", ")' "$WORK/release.json")" >&2
+        exit 1
+    fi
+    url=${line%% *}
+    digest=${line#* }
+    case "$url" in
+        "$UMU_PREFIX"*) ;;
+        *) echo "ERRO: endereco inesperado para o umu-launcher: $url" >&2; exit 1 ;;
+    esac
+    curl_get "$url" "$2"
+    case "$digest" in
+        sha256:*)
+            echo "${digest#sha256:}  $2" | sha256sum -c - >/dev/null || { echo "ERRO: SHA-256 de $url nao confere." >&2; exit 1; } ;;
+        *)
+            echo "AVISO: o GitHub nao informou o SHA-256 de $url (seguindo so com HTTPS)." >&2 ;;
+    esac
+    chmod 644 "$2"
+}
+
+echo "==> Baixando o umu-launcher (Debian 13)"
+fetch_deb '^python3-umu-launcher_.*_amd64_debian-13\.deb$' "$WORK/python3-umu-launcher.deb"
+fetch_deb '^umu-launcher_.*_all_debian-13\.deb$'           "$WORK/umu-launcher.deb"
+
+# o apt resolve as dependencias (python3-xlib, pyzstd, xxhash, truststore, urllib3, cbor2, Mesa 32 bits...)
+apt-get install -y --no-install-recommends "$WORK/python3-umu-launcher.deb" "$WORK/umu-launcher.deb"
+
+echo "==> Instalando o Proton-GE na ISO ($PROTON_DIR)"
+mkdir -p "$PROTON_DIR"
+ok=0
+for i in 1 2 3; do
+    if python3 -I -B - <<'PY'
+import sys
+sys.path.insert(0, "/usr/lib/cisma-os")
+import cisma_games as G
+G.install_proton_ge(dest="/usr/share/cisma-os/proton")
+PY
+    then
+        ok=1
+        break
+    fi
+    echo "AVISO: tentativa $i de instalar o Proton-GE falhou; aguardando para tentar de novo..." >&2
+    sleep $((i * 15))
+done
+[ "$ok" = 1 ] || { echo "ERRO: nao consegui instalar o Proton-GE na imagem." >&2; exit 1; }
+chmod -R a+rX "$PROTON_DIR"
+
+# --- travas de build -----------------------------------------------------------------------------
+dpkg-query -W -f='${Status}' python3-umu-launcher 2>/dev/null | grep -q 'install ok installed' || {
+    echo "ERRO: python3-umu-launcher nao ficou instalado." >&2; exit 1; }
+command -v umu-run >/dev/null 2>&1 || { echo "ERRO: comando 'umu-run' ausente depois de instalar o umu-launcher." >&2; exit 1; }
+GE=$(find "$PROTON_DIR" -maxdepth 1 -type d -name 'GE-Proton*' | sort -V | tail -1)
+if [ -z "$GE" ] || [ ! -f "$GE/proton" ] || [ ! -f "$GE/toolmanifest.vdf" ]; then
+    echo "ERRO: Proton-GE incompleto em $PROTON_DIR (faltam 'proton' ou 'toolmanifest.vdf')." >&2
+    exit 1
+fi
+for f in /usr/bin/cisma-exe /usr/lib/cisma-os/cisma_exe.py /usr/share/applications/cisma-exe.desktop \
+         /usr/share/applications/cisma-exe-shortcut.desktop /etc/xdg/mimeapps.list; do
+    [ -e "$f" ] || { echo "ERRO: $f ausente depois de instalar o cisma-os-base." >&2; exit 1; }
+done
+# o gatilho do dpkg (update-desktop-database) registra o handler; sem isso o .exe nao abriria com o cisma-exe
+grep -q 'cisma-exe.desktop' /usr/share/applications/mimeinfo.cache 2>/dev/null || \
+    echo "AVISO: cisma-exe.desktop nao apareceu no mimeinfo.cache (rode update-desktop-database)." >&2
+
+apt-get clean
+exit 0

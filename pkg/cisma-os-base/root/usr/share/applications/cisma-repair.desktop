@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Reparar o Cisma OS
+GenericName=Consertar problemas
+Comment=Tela preta, atualização que travou, som, boot, Loja sem pacotes: conserte sem usar o terminal
+Exec=cisma-repair
+Icon=system-run
+Terminal=false
+Categories=System;Settings;
+Keywords=reparar;consertar;tela preta;nvidia;atualizacao;travou;boot;grub;dpkg;apt;quebrou;

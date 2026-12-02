@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Primeiros passos do Cisma OS
+Exec=sh -c "sleep 20 && cisma-welcome --first-run"
+Terminal=false
+NoDisplay=true
+X-MATE-Autostart-enabled=true

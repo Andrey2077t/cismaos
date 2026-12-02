@@ -1,0 +1,72 @@
+#!/bin/bash
+# Roda a cada login (pelo user-sync). Cada passo tem um "nivel"; so roda o que ainda nao foi aplicado
+# para esta pessoa, entao funciona tanto para usuarios novos quanto para quem ja usava o sistema.
+# Nao sobrescreve o que a pessoa personalizou depois.
+LEVEL=11
+# a cada login (barato): religa a tecla Super se estiver sem modificador e remove atalho "solto" que
+# engole teclas como E, L, R... (o teste completo, que olha o X, roda depois: cisma-keyheal.desktop)
+cisma-keys --sanitize 2>/dev/null || true
+D="$HOME/.config/cisma-os"; F="$D/setup-level"
+mkdir -p "$D"
+DONE=$(cat "$F" 2>/dev/null || echo 0)
+[ "$DONE" -ge "$LEVEL" ] 2>/dev/null && exit 0
+
+# 1) atalhos estilo Windows (Super+E, Super+R, Super+L, Super+V, Super+Shift+S...)
+#    (nivel 5: --repair conserta a Super no X, recria tudo e so cria os atalhos com Super se ela funcionar;
+#     nivel 6: criava Ctrl+1..Ctrl+9 como atalho global (engolia o Ctrl+1..9 do navegador);
+#     nivel 7: --repair remove esses atalhos globais; Ctrl+1..9 agora e do servico "cisma-tabs --daemon",
+#     que so captura as teclas depois de clicar na barra superior. Nao pisa no que foi personalizado;
+#     nivel 8: .exe/.msi/.bat abrem com o cisma-exe, so para quem ainda tinha o Wine puro como padrao;
+#     nivel 9: fundo dos paineis pelo mate-panel: barra superior escura e dock transparente;
+#     nivel 10: tipo de fundo "none" no dock, que garante transparencia em temas MATE que ignoram opacity=0;
+#     nivel 11: terminal abre como shell de login: /usr/sbin no PATH e o aviso amigavel de "comando nao encontrado")
+cisma-keys --repair || true
+
+# 2) "Novo documento" no botao direito do Caja (pasta Modelos)
+TPL=$(xdg-user-dir TEMPLATES 2>/dev/null || true)
+{ [ -z "$TPL" ] || [ "$TPL" = "$HOME" ]; } && TPL="$HOME/Modelos"
+mkdir -p "$TPL"
+[ -e "$TPL/Documento de texto.txt" ] || : > "$TPL/Documento de texto.txt"
+[ -e "$TPL/Planilha.csv" ]           || : > "$TPL/Planilha.csv"
+[ -e "$TPL/Pagina web.html" ]        || printf '<!doctype html>\n<meta charset="utf-8">\n<title></title>\n' > "$TPL/Pagina web.html"
+[ -e "$TPL/Script.sh" ]              || printf '#!/bin/bash\n' > "$TPL/Script.sh"
+
+# 3) arquivos .deb abrem na Loja de Aplicativos (instalar com duplo clique)
+gio mime application/vnd.debian.binary-package cisma-store.desktop >/dev/null 2>&1 || true
+
+# 3b) .exe/.msi/.bat abrem com o "Executar com Proton" (cisma-exe: umu-launcher + Proton-GE). O padrao do sistema ja vem
+#     de /etc/xdg/mimeapps.list; aqui so troca quem ficou com o Wine puro no ~/.config. Quem escolheu outro programa fica como esta.
+for t in application/vnd.microsoft.portable-executable application/x-msdownload application/x-dosexec \
+         application/x-ms-dos-executable application/x-ms-ne-executable application/x-msi application/x-bat; do
+    cur=$(xdg-mime query default "$t" 2>/dev/null || true)
+    case "$cur" in
+        ""|*wine*) gio mime "$t" cisma-exe.desktop >/dev/null 2>&1 || true ;;
+    esac
+done
+
+# 4) paineis novos (lista de janelas, mostrar area de trabalho, grade abre o Menu Iniciar):
+#    usuarios que ja existiam tem o layout antigo salvo; recarrega UMA vez.
+#    Usuarios novos ja nascem com o marcador (vem do /etc/skel).
+if [ ! -e "$D/panel-layout" ]; then
+    echo 2 > "$D/panel-layout"
+    if pgrep -x mate-panel >/dev/null 2>&1; then
+        sleep 4
+        dconf reset -f /org/mate/panel/ 2>/dev/null || true
+        sleep 1
+        killall mate-panel 2>/dev/null || true   # o mate-session reinicia com o layout "cisma"
+    fi
+fi
+
+# 5) fundo dos paineis: dock com fundo desligado (transparencia real), barra superior escura translucida.
+#    Esta migracao de nivel unico aplica a cor pedida pelo projeto uma vez; depois a pessoa pode mudar no
+#    "Editar dock" (cisma-dock) ou nas propriedades do painel.
+cisma-dock --apply-style 2>/dev/null || true
+
+# 6) terminal: shell de login, para carregar /etc/profile.d/cisma-shell.sh (comandos de administrador no PATH
+#    e mensagem de "comando nao encontrado" que explica o que fazer). So muda quem nunca mexeu nessa opcao.
+TP=/org/mate/terminal/profiles/default/login-shell
+if command -v dconf >/dev/null 2>&1 && [ -z "$(dconf read "$TP" 2>/dev/null)" ]; then
+    dconf write "$TP" true 2>/dev/null || true
+fi
+
+echo "$LEVEL" > "$F"

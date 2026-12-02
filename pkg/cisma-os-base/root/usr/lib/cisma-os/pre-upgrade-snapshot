@@ -1,0 +1,36 @@
+#!/bin/bash
+# Chamado pelo apt (DPkg::Pre-Install-Pkgs), como root, com a lista de pacotes na entrada padrao.
+# Cria um ponto de restauracao do Timeshift so quando:
+#   - nao e a sessao live; - a lista inclui kernel/driver de video/Mesa/Xorg/systemd/GRUB;
+#   - o Timeshift ja foi configurado pela pessoa; - passaram 6 h desde o ultimo; - ha >= 5 GB livres.
+# Qualquer problema aqui vira so um aviso: ele NUNCA impede a atualizacao (sempre sai com 0).
+CMDLINE="${CISMA_SNAP_CMDLINE:-/proc/cmdline}"
+CONF="${CISMA_SNAP_CONF:-/etc/timeshift/timeshift.json}"
+STAMP="${CISMA_SNAP_STAMP:-/var/lib/cisma-os/last-snapshot}"
+MINFREE_KB="${CISMA_SNAP_MINFREE_KB:-5242880}"
+FREE_KB="${CISMA_SNAP_FREE_KB:-}"
+
+LIST=$(cat 2>/dev/null || true)
+
+grep -qw 'boot=live' "$CMDLINE" 2>/dev/null && exit 0
+printf '%s\n' "$LIST" | grep -Eq '(^|[ /])(linux-image-|nvidia-|libnvidia-|xserver-xorg-core|libgl1-mesa-dri|mesa-vulkan-drivers|systemd_|grub-)' || exit 0
+command -v timeshift >/dev/null 2>&1 || exit 0
+{ [ -s "$CONF" ] && grep -Eq '"backup_device_uuid"[[:space:]]*:[[:space:]]*"[^"]+"' "$CONF"; } || exit 0
+
+if [ -f "$STAMP" ] && [ $(( $(date +%s) - $(stat -c %Y "$STAMP" 2>/dev/null || echo 0) )) -lt 21600 ]; then
+    exit 0
+fi
+[ -n "$FREE_KB" ] || FREE_KB=$(df -Pk / 2>/dev/null | awk 'NR==2 {print $4}')
+if [ "${FREE_KB:-0}" -lt "$MINFREE_KB" ] 2>/dev/null; then
+    echo "Cisma OS: pouco espaco livre; pulando o ponto de restauracao antes de atualizar." >&2
+    exit 0
+fi
+
+echo "Cisma OS: criando ponto de restauracao antes de atualizar o sistema (pode levar alguns minutos)..." >&2
+mkdir -p "$(dirname "$STAMP")" 2>/dev/null || true
+if timeout 900 timeshift --create --scripted --comments "Cisma OS: antes de atualizar o sistema" --tags D >/dev/null 2>&1; then
+    : > "$STAMP" 2>/dev/null || true
+else
+    echo "Cisma OS: aviso: nao consegui criar o ponto de restauracao; a atualizacao segue normalmente." >&2
+fi
+exit 0

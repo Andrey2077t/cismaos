@@ -1,0 +1,38 @@
+#!/bin/bash
+# Primeiros passos: aparece UMA vez, no primeiro login de cada pessoa. Sem anúncios, sem cadastro.
+#   cisma-welcome              abre agora (menu)
+#   cisma-welcome --first-run  só abre se nunca abriu (autostart)
+TITLE="Bem-vindo ao Cisma OS"
+D="$HOME/.config/cisma-os"; FLAG="$D/welcome-done"
+mkdir -p "$D"
+
+if [ "${1:-}" = "--first-run" ]; then
+    [ -e "$FLAG" ] && exit 0
+    grep -qw 'boot=live' /proc/cmdline 2>/dev/null && exit 0     # na sessão live não adianta mostrar
+    : > "$FLAG"                                                   # marca antes: nunca volta a aparecer sozinha
+fi
+
+while :; do
+    choice=$(zenity --list --title="$TITLE" --width=660 --height=470 --hide-header \
+        --text="Aqui não tem anúncio, telemetria nem conta obrigatória. Seus primeiros passos:
+
+(Esta janela só aparece sozinha uma vez. Depois ela fica no menu como 'Primeiros passos'.)" \
+        --column=id --column=desc --hide-column=1 --print-column=1 \
+        store    "Instalar programas (Loja: Debian e Flathub, versões novas sem terminal)" \
+        update   "Atualizar o Cisma OS" \
+        drivers  "Instalar drivers (NVIDIA, AMD, Intel, Wi-Fi, Bluetooth)" \
+        restore  "Ativar pontos de restauração (para desfazer uma atualização que deu problema)" \
+        repair   "Reparar o sistema (tela preta, atualização travada, som, boot)" \
+        games    "Jogos e programas do Windows (.exe com duplo clique)" \
+        none     "Agora não" 2>/dev/null) || exit 0
+    case "$choice" in
+        store)   cisma-store >/dev/null 2>&1 & ;;
+        update)  cisma-update >/dev/null 2>&1 & ;;
+        drivers) cisma-drivers >/dev/null 2>&1 & ;;
+        restore) if command -v timeshift-launcher >/dev/null 2>&1; then timeshift-launcher >/dev/null 2>&1 &
+                 else zenity --info --no-markup --text="Instale o Timeshift pela Loja de Aplicativos (categoria Sistema)." 2>/dev/null; fi ;;
+        repair)  cisma-repair >/dev/null 2>&1 & ;;
+        games)   cisma-games >/dev/null 2>&1 & ;;
+        none)    exit 0 ;;
+    esac
+done

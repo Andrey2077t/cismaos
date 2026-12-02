@@ -1,0 +1,127 @@
+name: Publicar versão (atualização)
+
+# Como usar: aba Actions > "Publicar versão (atualização)" > Run workflow
+# Digite o número (ex.: 0.0.6) e o que mudou. O resultado:
+#   - pacote cisma-os-base_0.0.6_amd64.deb publicado no repositório apt (branch gh-pages / GitHub Pages)
+#   - latest.json com versão nova, versão anterior e notas (o cisma-update mostra isso)
+#   - release v0.0.6 no GitHub com o .deb anexado
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Número da versão (ex.: 0.0.6) — precisa ser maior que a anterior"
+        required: true
+      notes:
+        description: "O que mudou (aparece para o usuário na janela de atualização)"
+        required: true
+        default: "Melhorias gerais."
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-versao
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+      # URL de destino para a migração do repositório. Publique esta versão antes de renomear.
+      CISMA_UPDATE_URL: https://andrey2077t.github.io/cismaos
+      APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar versão
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Versão inválida: '$VERSION' (use algo como 0.0.6)"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "::error::A versão v$VERSION já foi publicada. Use um número maior."; exit 1
+          fi
+
+      - name: Instalar ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev jq gnupg g++ pkg-config libcairo2-dev libx11-dev fonts-inter qt6-base-dev qt6-svg-dev
+
+      - name: Importar chave de assinatura (se existir)
+        run: |
+          if [ -n "$APT_GPG_PRIVATE_KEY" ]; then
+            export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
+            printf '%s' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+            echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+            echo "SIGN=1" >> "$GITHUB_ENV"
+            # garante que o .deb leve a chave publica (repositório assinado)
+            mkdir -p pkg/keyring
+            [ -f pkg/keyring/cisma-os.gpg ] || gpg --batch --export > pkg/keyring/cisma-os.gpg
+          elif [ -f pkg/keyring/cisma-os.gpg ]; then
+            echo "::error::Existe pkg/keyring/cisma-os.gpg mas o segredo APT_GPG_PRIVATE_KEY não foi configurado."; exit 1
+          else
+            echo "::notice::Sem chave de assinatura: repositório vai ficar sem assinatura (trusted=yes)."
+          fi
+
+      - name: Regenerar arte (wallpaper, ícones)
+        run: bash pkg/render-assets.sh
+
+      - name: Construir o pacote
+        run: bash pkg/build-deb.sh "$VERSION" out
+
+      - name: Preparar branch gh-pages
+        run: |
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$REMOTE" gh-pages >/dev/null 2>&1; then
+            git clone --depth 1 --branch gh-pages "$REMOTE" pages
+          else
+            mkdir pages && cd pages && git init -q -b gh-pages && git remote add origin "$REMOTE"
+          fi
+
+      - name: Atualizar repositório apt
+        run: bash pkg/update-apt-repo.sh pages "out/cisma-os-base_${VERSION}_amd64.deb" "$VERSION" "$NOTES" "out/andrey-os-base_${VERSION}_all.deb"
+
+      - name: Publicar no GitHub Pages (gh-pages)
+        run: |
+          cd pages
+          git config user.name "cisma-os-bot"
+          git config user.email "cisma-os-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Cisma OS $VERSION"
+          # o GitHub as vezes devolve erro 500: tenta de novo algumas vezes
+          for i in 1 2 3 4; do
+            git push origin HEAD:gh-pages && break
+            [ "$i" = 4 ] && { echo "::error::push no gh-pages falhou 4 vezes"; exit 1; }
+            echo "tentativa $i falhou; aguardando..." >&2; sleep $((i * 20))
+          done
+
+      - name: Criar release no GitHub
+        run: |
+          for i in 1 2 3 4; do
+            # se a tentativa anterior chegou a criar a release (e so a resposta deu erro), nao recria
+            gh release view "v$VERSION" >/dev/null 2>&1 && break
+            gh release create "v$VERSION" "out/cisma-os-base_${VERSION}_amd64.deb" "out/andrey-os-base_${VERSION}_all.deb" \
+              --title "Cisma OS $VERSION" --notes "$NOTES" --target "$GITHUB_SHA" && break
+            [ "$i" = 4 ] && { echo "::error::criar a release falhou 4 vezes"; exit 1; }
+            echo "tentativa $i falhou; aguardando..." >&2; sleep $((i * 20))
+          done
+
+      - name: Avisar no Discord o que mudou
+        continue-on-error: true
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: "1571276154474856559"
+        run: bash pkg/notify-discord.sh "$VERSION" "$NOTES"
+
+      - name: Registrar VERSION no repositório (usada pelas próximas ISOs)
+        continue-on-error: true
+        run: |
+          git config user.name "cisma-os-bot"
+          git config user.email "cisma-os-bot@users.noreply.github.com"
+          git checkout -q "${GITHUB_REF_NAME}"
+          echo "$VERSION" > VERSION
+          git add VERSION
+          git commit -q -m "VERSION $VERSION" || exit 0
+          git push origin "HEAD:${GITHUB_REF_NAME}"

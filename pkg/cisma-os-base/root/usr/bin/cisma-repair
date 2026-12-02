@@ -1,0 +1,84 @@
+#!/bin/bash
+# Reparar o Cisma OS: problemas comuns resolvidos com um clique, sem terminal e sem decorar comando.
+# Cada opcao diz em portugues claro o que vai acontecer ANTES de fazer. O trabalho como root fica no
+# /usr/lib/cisma-os/repair-helper (so aceita as operacoes dele) e o pedido de senha vem do pkexec.
+TITLE="Reparar o Cisma OS"
+HELPER=/usr/lib/cisma-os/repair-helper
+
+say()  { zenity --info --no-markup --title="$TITLE" --width=460 --text="$1" 2>/dev/null || true; }
+fail() { zenity --error --no-markup --title="$TITLE" --width=480 --text="$1" 2>/dev/null || true; }
+
+if grep -qw 'boot=live' /proc/cmdline 2>/dev/null; then
+    say "Você está numa sessão live: aqui nada é gravado no disco, então não há o que reparar. Instale o Cisma OS primeiro."
+    exit 0
+fi
+
+# run_root OP "o que vai acontecer" -> pede a senha, mostra andamento e o resultado
+run_root() {
+    local op="$1" what="$2" log pid rc
+    zenity --question --no-markup --title="$TITLE" --width=480 --ok-label="Continuar" --cancel-label="Voltar" \
+        --text="$what
+
+Vai pedir a sua senha. Pode levar alguns minutos; não desligue o computador." 2>/dev/null || return 1
+    log=$(mktemp)
+    pkexec "$HELPER" "$op" >"$log" 2>&1 &
+    pid=$!
+    ( while kill -0 "$pid" 2>/dev/null; do sleep 1; done; echo 100 ) \
+        | zenity --progress --pulsate --auto-close --no-cancel --title="$TITLE" --width=380 --text="Trabalhando…" 2>/dev/null || true
+    wait "$pid"; rc=$?
+    if [ "$rc" -eq 0 ]; then
+        say "Pronto. Se o problema continuar, reinicie o computador e, se ainda persistir, use 'Ver o que deu errado'."
+    elif [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; then
+        say "Cancelado."
+    else
+        fail "Não deu certo.
+
+$(tail -n 8 "$log")"
+    fi
+    rm -f "$log"
+    return 0
+}
+
+show_log() {
+    local log; log=$(mktemp)
+    if pkexec "$HELPER" show-log >"$log" 2>&1; then
+        zenity --text-info --title="O que deu errado (relatório do sistema)" --width=760 --height=520 --filename="$log" 2>/dev/null || true
+    fi
+    rm -f "$log"
+}
+
+while :; do
+    choice=$(zenity --list --title="$TITLE" --width=720 --height=520 --hide-header \
+        --text="Escolha o que está acontecendo. Nada é feito sem você confirmar." \
+        --column=id --column=desc --hide-column=1 --print-column=1 \
+        packages "Uma instalação ou atualização travou no meio (programas quebrados)" \
+        video    "A tela ficou preta ou sem resolução depois de atualizar (driver de vídeo)" \
+        initramfs "O sistema falha ao iniciar depois de atualizar o kernel" \
+        boot     "O computador não encontra o Cisma OS ao ligar (gerenciador de boot)" \
+        sources  "A Loja diz 'pacote não encontrado' ou não encontra atualizações" \
+        audio    "O som não aparece (fone, microfone, saída)" \
+        bluetooth "O Bluetooth não conecta" \
+        restore  "Voltar o sistema para um ponto de restauração (Timeshift)" \
+        drivers  "Abrir 'Drivers e hardware' (NVIDIA, AMD, Intel, Wi-Fi)" \
+        clean    "Liberar espaço (apagar pacotes baixados)" \
+        log      "Ver o que deu errado (relatório do sistema)" 2>/dev/null) || exit 0
+    case "$choice" in
+        packages)  run_root fix-packages "Vou terminar instalações pela metade e consertar dependências quebradas (o equivalente a 'dpkg --configure -a' e 'apt -f install')." ;;
+        video)     run_root fix-dkms "Vou recompilar o driver de vídeo para os kernels instalados e refazer a imagem de boot. É o conserto mais comum quando a tela fica preta depois de uma atualização com placa NVIDIA.
+Depois, se precisar trocar de driver, abra 'Drivers e hardware'." ;;
+        initramfs) run_root fix-initramfs "Vou refazer a imagem de boot de todos os kernels e o menu do GRUB. Se o sistema ainda não iniciar, na tela do GRUB escolha 'Opções avançadas' e entre com o kernel anterior." ;;
+        boot)      run_root fix-boot "Vou reinstalar o gerenciador de boot (inclusive a entrada de reserva da placa-mãe UEFI) e refazer o menu. Use isso se o PC não achar o sistema ao ligar." ;;
+        sources)   run_root fix-sources "Vou conferir as fontes do Debian (programas, atualizações, segurança e firmware) e adicionar só o que estiver faltando." ;;
+        clean)     run_root clean-cache "Vou apagar os pacotes baixados que já foram instalados. Seus arquivos e programas não são tocados." ;;
+        log)       show_log ;;
+        audio)     cisma-audio-heal --refresh >/dev/null 2>&1 & say "Atualizei os dispositivos de áudio. Se o fone ou microfone ainda não aparecer, abra 'Áudio: forçar saída analógica' no menu." ;;
+        bluetooth) cisma-bluetooth --fix --gui >/dev/null 2>&1 & ;;
+        restore)
+            if command -v timeshift-launcher >/dev/null 2>&1; then
+                timeshift-launcher >/dev/null 2>&1 &
+            else
+                say "O Timeshift não está instalado. Instale na Loja de Aplicativos (categoria Sistema)."
+            fi ;;
+        drivers)   cisma-drivers >/dev/null 2>&1 & ;;
+    esac
+done

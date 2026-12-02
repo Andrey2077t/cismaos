@@ -1,0 +1,5 @@
+// Cisma OS: antes de atualizar kernel, driver de video, Mesa, Xorg, systemd ou GRUB, cria um ponto de
+// restauracao (Timeshift) - se a pessoa ja tiver ativado os pontos de restauracao. Nunca bloqueia o apt.
+DPkg::Pre-Install-Pkgs { "/usr/lib/cisma-os/pre-upgrade-snapshot"; };
+DPkg::Tools::Options::/usr/lib/cisma-os/pre-upgrade-snapshot::Version "3";
+DPkg::Tools::Options::/usr/lib/cisma-os/pre-upgrade-snapshot::InfoFD "0";
